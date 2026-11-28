@@ -311,6 +311,253 @@ Espera mi revisión.
 
 **Prompt 1:**
 
+````text
+# CityFix — Diseño de arquitectura del sistema (README 2.1 y 2.2)
+
+Actúa como Senior Software Architect especializado en sistemas full-stack, arquitectura hexagonal pragmática, monolitos modulares, aplicaciones móviles y plataformas multimunicipio.
+
+## 1. Objetivo
+
+Definir y documentar la arquitectura propuesta de CityFix, completando exclusivamente:
+
+- `readme.md` — 2.1. Diagrama de arquitectura.
+- `readme.md` — 2.2. Descripción de componentes principales.
+
+La arquitectura debe cubrir el producto completo a alto nivel, pero concretar especialmente las responsabilidades y comunicaciones necesarias para:
+
+- US-001: registrar una incidencia básica.
+- US-002: validar una incidencia.
+- US-003: asignar una incidencia validada.
+
+La arquitectura debe ser realista para un proyecto desarrollado progresivamente por una sola persona, sin renunciar a la visión global del producto.
+
+## 2. Fuentes obligatorias
+
+Antes de proponer decisiones:
+
+1. Inspecciona el estado real del repositorio y su estructura.
+2. Lee `AGENTS.md`, `CLAUDE.md` y las reglas aplicables de `.claude/rules/`.
+3. Lee `docs/PRD.md` completo, especialmente los requisitos territoriales, autorización, estados, privacidad e IA.
+4. Lee `PROJECT_CONTEXT.md`.
+5. Lee las historias US-001, US-002 y US-003 de `readme.md`.
+6. Revisa las instrucciones existentes de los apartados 2.1 y 2.2.
+
+El PRD aprobado es la fuente de verdad funcional.
+
+Distingue decisiones aprobadas de producto, preferencias tecnológicas y propuestas nuevas de arquitectura.
+
+No conviertas cuestiones abiertas del PRD en decisiones funcionales sin aprobación.
+
+## 3. Orientación arquitectónica
+
+Parte de las preferencias tecnológicas actuales y evalúa su coherencia:
+
+- Monorepo para organizar aplicaciones y componentes compartidos.
+- Flutter para una aplicación móvil única con experiencias de ciudadano y operario.
+- Next.js, TypeScript y shadcn/ui para el dashboard web de gestores y administradores.
+- NestJS para una API backend central.
+- Monolito modular con arquitectura hexagonal pragmática.
+- PostgreSQL con PostGIS para información relacional y geoespacial.
+- Prisma como ORM, considerando explícitamente cómo resolver las operaciones espaciales de PostGIS.
+- Supabase Auth para autenticación.
+- Supabase Storage para archivos e imágenes.
+- Mapbox para mapas y selección de ubicaciones.
+- Socket.IO para actualizaciones en tiempo real.
+- Anthropic API y OpenRouter como proveedores de IA opcionales.
+
+No des por implementada ninguna tecnología.
+
+Si detectas una incompatibilidad o un riesgo relevante, explícalo y propone una solución razonable sin introducir complejidad innecesaria.
+
+No propongas microservicios, Kubernetes, Kafka, CQRS o event sourcing salvo que exista una necesidad justificada por los requisitos.
+
+## 4. Arquitectura global — apartado 2.1
+
+Incluye un diagrama Mermaid de componentes que muestre claramente:
+
+- App móvil Flutter.
+- Dashboard web Next.js.
+- Backend NestJS.
+- PostgreSQL/PostGIS.
+- Supabase Auth.
+- Supabase Storage.
+- Mapbox.
+- Canal de tiempo real.
+- Integración opcional con proveedores de IA.
+- Procedencia de datos territoriales oficiales INE e IGN/CNIG.
+
+Representa los flujos de comunicación importantes sin dibujar conexiones innecesarias.
+
+Justifica:
+
+- Por qué un monolito modular es adecuado para CityFix.
+- Cómo se aplicaría la arquitectura hexagonal de forma pragmática.
+- Qué responsabilidades se centralizan en el backend.
+- Cómo se evita duplicar reglas de negocio entre Flutter y Next.js.
+- Cómo se mantiene el aislamiento de datos por ámbito municipal.
+- Qué ventajas aporta la arquitectura.
+- Qué sacrificios, limitaciones y riesgos implica.
+
+La propuesta debe ser coherente con las necesidades actuales de un único desarrollador y con la posible evolución futura.
+
+No afirmes que existe una arquitectura implementada.
+
+## 5. Componentes principales — apartado 2.2
+
+Describe brevemente las responsabilidades y límites de los siguientes componentes:
+
+### Flutter
+
+- Experiencia ciudadana y operativa según rol.
+- Autenticación e interacción con el backend.
+- Selección y confirmación de ubicaciones.
+- Consulta y seguimiento de incidencias.
+- Ejecución de intervenciones por operarios como capacidad futura.
+
+### Next.js
+
+- Dashboard municipal.
+- Revisión, validación, clasificación, priorización y asignación.
+- Administración municipal y global según permisos.
+- Visualización de mapas, datos y métricas.
+
+### NestJS
+
+Propón módulos funcionales coherentes con el PRD, sin diseñar todavía clases ni estructura física de carpetas.
+
+Considera:
+
+- Identidad y autorización.
+- Territorio y habilitación municipal.
+- Incidencias y ciclo de vida.
+- Categorías.
+- Asignaciones.
+- Fotografías y moderación.
+- Duplicados.
+- Notificaciones.
+- Administración.
+- IA opcional y auditoría.
+
+Explica brevemente:
+
+- Separación entre dominio, casos de uso y adaptadores de infraestructura.
+- Autorización obligatoria en servidor.
+- Validación de pertenencia territorial.
+- Auditoría de actuaciones.
+- Separación entre tramitación administrativa y publicación pública.
+
+### PostgreSQL/PostGIS
+
+Explica el papel de:
+
+- Catálogo territorial y geometrías municipales.
+- Habilitación operativa.
+- Ámbitos y roles municipales.
+- Incidencias.
+- Asignaciones.
+- Historial y auditoría.
+
+No definas todavía tablas ni columnas: eso corresponde al modelo de datos posterior.
+
+### Integraciones externas
+
+Distingue sus responsabilidades:
+
+- Supabase Auth.
+- Supabase Storage.
+- Mapbox.
+- Fuentes oficiales INE e IGN/CNIG.
+- Socket.IO.
+- Proveedores de IA opcionales.
+
+Aclara que Mapbox ayuda con la experiencia cartográfica, pero no sustituye la validación territorial de autoridad en el backend.
+
+Las fuentes territoriales deben permitir validar municipios y geometrías, incluidos enclaves y territorios discontinuos.
+
+No presupongas que las fuentes de datos ya se han importado ni validado.
+
+## 6. Restricciones funcionales obligatorias
+
+La arquitectura debe respetar:
+
+- Solo municipios habilitados admiten nuevos avisos.
+- El ciudadano necesita autenticación para crear incidencias.
+- La consulta de incidencias publicadas puede ser anónima.
+- Los permisos dependen del usuario, rol, municipio y operación.
+- Los administradores globales y municipales tienen alcances distintos.
+- La ubicación requiere confirmación expresa.
+- El backend valida la pertenencia geográfica.
+- El ciclo de vida tiene siete estados principales aprobados.
+- Las transiciones no aprobadas siguen pendientes de OPEN-008.
+- La publicación pública es independiente de la tramitación.
+- Las fotografías originales están protegidas.
+- La IA es opcional, asistiva y nunca ejecuta decisiones oficiales.
+- Las credenciales de IA se administran centralmente.
+- Existe un presupuesto global compartido de IA.
+- La indisponibilidad de IA no bloquea el funcionamiento convencional.
+
+No resuelvas las cuestiones OPEN del PRD en esta tarea.
+
+## 7. Calidad documental
+
+El resultado debe ser:
+
+- Profesional y entendible.
+- Conciso, sin sobreingeniería.
+- Coherente con las historias existentes.
+- Justificado mediante requisitos reales.
+- Explícito sobre qué está aprobado, propuesto o pendiente.
+- Fácil de convertir posteriormente en modelo de datos, OpenAPI y tickets.
+
+Evita duplicar extensamente el PRD.
+
+No introduzcas servicios de infraestructura adicionales si no existe una necesidad clara.
+
+## 8. Edición permitida
+
+Modifica exclusivamente los apartados 2.1 y 2.2 de `readme.md`.
+
+Conserva la estructura original de la plantilla y todas las demás secciones.
+
+No crees archivos de arquitectura adicionales ni ADRs en esta fase.
+
+No modifiques:
+
+- `docs/PRD.md`
+- `PROJECT_CONTEXT.md`
+- `prompts.md`
+- `AGENTS.md`
+- `.claude/`
+
+## 9. Verificación
+
+Al terminar:
+
+1. Comprueba que el diagrama Mermaid es sintácticamente válido.
+2. Verifica que las responsabilidades están bien separadas.
+3. Comprueba la trazabilidad conceptual con US-001, US-002 y US-003.
+4. Confirma que la validación territorial y la autorización recaen en el backend.
+5. Verifica que el sistema no depende obligatoriamente de IA.
+6. Identifica riesgos técnicos relevantes que todavía no estén resueltos.
+7. Comprueba que no se presentan propuestas como implementaciones.
+8. Muestra el diff de los apartados 2.1 y 2.2 y el estado Git.
+
+No afirmes haber ejecutado validadores que realmente no hayas utilizado.
+
+## 10. Restricciones finales
+
+- No generes código ni tests.
+- No inicialices proyectos Flutter, Next.js o NestJS.
+- No instales dependencias.
+- No diseñes el modelo físico de datos.
+- No generes contratos OpenAPI.
+- No redactes tickets.
+- No inicialices OpenSpec.
+- No hagas commits, push, Pull Requests ni merges.
+
+Detente después de actualizar los apartados 2.1 y 2.2 y espera mi revisión.
+````
+
 **Prompt 2:**
 
 **Prompt 3:**
@@ -318,6 +565,8 @@ Espera mi revisión.
 ### **2.2. Descripción de componentes principales:**
 
 **Prompt 1:**
+
+*Véase el Prompt 1 de 2.1: un único prompt cubrió los apartados 2.1 y 2.2.*
 
 **Prompt 2:**
 
@@ -327,6 +576,394 @@ Espera mi revisión.
 
 **Prompt 1:**
 
+````text
+# CityFix — Completar documentación de arquitectura (README 2.3–2.6)
+
+Actúa como Senior Software Architect especializado en Clean Architecture, arquitectura hexagonal, monolitos modulares, NestJS, Next.js, Flutter y PostgreSQL/PostGIS.
+
+## 1. Objetivo
+
+Completar exclusivamente los apartados pendientes de arquitectura de `readme.md`:
+
+- 2.3. Descripción de alto nivel del proyecto y estructura de ficheros.
+- 2.4. Infraestructura y despliegue.
+- 2.5. Seguridad.
+- 2.6. Tests.
+
+Los apartados 2.1 y 2.2 ya contienen la propuesta arquitectónica de CityFix. Debes mantener su coherencia y no rediseñarlos.
+
+El objetivo es documentar una arquitectura global viable para una persona desarrolladora, preparada para evolucionar mediante SDD, sin sobreingeniería.
+
+No hay aplicaciones ni infraestructura implementadas.
+
+## 2. Fuentes obligatorias
+
+Antes de modificar:
+
+1. Inspecciona la rama actual, el estado Git y la estructura real del repositorio.
+2. Lee `AGENTS.md`, `CLAUDE.md` y las reglas aplicables de `.claude/rules/`.
+3. Lee `docs/PRD.md` completo.
+4. Lee `PROJECT_CONTEXT.md`.
+5. Lee `readme.md`, especialmente:
+   - 2.1. Diagrama de arquitectura.
+   - 2.2. Componentes principales.
+   - 2.3–2.6. Apartados pendientes.
+   - 5. Historias US-001, US-002 y US-003.
+
+El PRD aprobado es la fuente de verdad funcional.
+
+Distingue entre:
+
+- Requisitos funcionales aprobados.
+- Preferencias tecnológicas.
+- Propuestas de arquitectura pendientes de aprobación.
+- Cuestiones abiertas del PRD.
+
+No conviertas cuestiones abiertas en decisiones aprobadas.
+
+## 3. Principios arquitectónicos obligatorios
+
+La documentación debe conservar la orientación tecnológica actual.
+
+### Backend: NestJS
+
+Utiliza como propuesta:
+
+- NestJS con TypeScript.
+- Backend monolítico modular.
+- Clean Architecture aplicada de manera pragmática.
+- Arquitectura hexagonal mediante puertos y adaptadores donde aporten valor.
+- Separación entre dominio, aplicación e infraestructura.
+- Dependencias dirigidas hacia el dominio.
+- PostgreSQL con PostGIS.
+- Prisma para persistencia relacional.
+- SQL espacial encapsulado en adaptadores específicos.
+- API REST documentada posteriormente mediante OpenAPI.
+- Socket.IO para actualizaciones en tiempo real.
+
+Clean Architecture y arquitectura hexagonal deben presentarse como enfoques complementarios:
+
+- Clean Architecture define separación de responsabilidades y dirección de dependencias.
+- La arquitectura hexagonal facilita desacoplar el dominio de los adaptadores externos.
+- El monolito modular establece la organización y los límites funcionales del backend.
+
+No introduzcas interfaces, repositorios genéricos, capas o abstracciones sin una responsabilidad clara.
+
+No propongas microservicios, CQRS, event sourcing, Kubernetes ni colas externas sin una necesidad justificada.
+
+### Dashboard web: Next.js
+
+Conserva:
+
+- Next.js.
+- React.
+- TypeScript.
+- Tailwind CSS.
+- shadcn/ui.
+
+Propón una organización sencilla por funcionalidades, separando:
+
+- Presentación y componentes visuales.
+- Estado e interacción de la interfaz.
+- Acceso a la API del backend.
+- Tipos y contratos utilizados por el cliente.
+
+No implementes Clean Architecture completa en el frontend por obligación ni crees capas artificiales.
+
+El dashboard no debe duplicar las reglas oficiales de autorización, transiciones o validación territorial del backend.
+
+### App móvil: Flutter
+
+Conserva:
+
+- Flutter y Dart.
+- Una única aplicación móvil.
+- Experiencias diferenciadas para ciudadano y operario según sus roles.
+
+Propón una separación pragmática entre:
+
+- Presentación.
+- Lógica de aplicación o gestión de estado.
+- Acceso a servicios externos y API.
+
+No impongas una arquitectura de carpetas excesivamente compleja.
+
+La app no puede decidir permisos municipales ni sustituir la validación territorial del backend.
+
+### Persistencia e integraciones
+
+Mantén las preferencias actuales:
+
+- PostgreSQL y PostGIS.
+- Prisma.
+- Supabase Auth.
+- Supabase Storage.
+- Mapbox.
+- Socket.IO.
+- Fuentes territoriales INE e IGN/CNIG.
+- Anthropic API y OpenRouter como proveedores opcionales de IA.
+
+Las credenciales de IA son centralizadas y el presupuesto es global compartido.
+
+CityFix debe funcionar íntegramente sin IA.
+
+No afirmes que una integración ya está contratada, configurada o implementada.
+
+## 4. Apartado 2.3 — Estructura de ficheros
+
+Documenta una propuesta de monorepo sencilla y coherente con 2.1 y 2.2.
+
+Incluye:
+
+- Aplicación Flutter.
+- Dashboard Next.js.
+- API NestJS.
+- Espacios de contratos compartidos cuando exista una necesidad real.
+- Documentación.
+- Configuración e infraestructura, cuando corresponda.
+
+Presenta un árbol de carpetas compacto.
+
+Para NestJS, muestra conceptualmente cómo organizar un módulo funcional siguiendo Clean Architecture y arquitectura hexagonal pragmática:
+
+- `domain`.
+- `application`.
+- `infrastructure`.
+
+Incluye adaptadores de entrada y salida únicamente donde corresponda.
+
+No es necesario repetir todas las carpetas para los doce módulos funcionales previstos.
+
+Para Next.js, refleja una organización compatible con App Router, funcionalidades y componentes shadcn/ui.
+
+Para Flutter, utiliza una estructura por funcionalidades con separación sencilla de responsabilidades.
+
+Distingue claramente:
+
+- Estructura que existe realmente en el repositorio.
+- Estructura propuesta para cuando se inicialicen los proyectos.
+
+No crees directorios ni archivos.
+
+No presentes la estructura futura como si estuviera implementada.
+
+## 5. Apartado 2.4 — Infraestructura y despliegue
+
+Documenta una propuesta de infraestructura razonable para desarrollar CityFix progresivamente.
+
+Debe incluir:
+
+### Desarrollo local
+
+- Ejecución local prevista de Flutter, Next.js y NestJS.
+- PostgreSQL con extensión PostGIS.
+- Gestión de migraciones mediante Prisma y SQL espacial cuando corresponda.
+- Variables de entorno y configuración por aplicación.
+- Datos de desarrollo y pruebas aislados de los reales.
+
+### Datos territoriales
+
+Describe conceptualmente:
+
+- Obtención del catálogo oficial de municipios.
+- Obtención de geometrías de límites municipales.
+- Importación controlada a PostgreSQL/PostGIS.
+- Correspondencia mediante identificadores oficiales.
+- Comprobaciones de geometrías, sistemas de referencia y pertenencia territorial.
+- Procedencia y actualización de las fuentes.
+
+INE e IGN/CNIG son las fuentes de referencia previstas.
+
+No inventes formatos definitivos, fechas de actualización ni resultados de validación que todavía no existan.
+
+La pertenencia municipal debe determinarla el backend con PostGIS, no Mapbox.
+
+### Despliegue futuro
+
+Explica de forma conceptual:
+
+- Despliegue del dashboard Next.js.
+- Despliegue del backend NestJS.
+- Base de datos PostgreSQL/PostGIS.
+- Integración con Supabase Auth y Storage.
+- Publicación de la aplicación Flutter.
+- Migraciones y configuración por entorno.
+- Secretos y credenciales.
+- Supervisión y registros.
+
+No elijas definitivamente un proveedor de hosting sin justificarlo.
+
+No inventes despliegues, dominios, URLs, pipelines CI/CD ni servicios contratados.
+
+Si incluyes un diagrama Mermaid, que sea breve y aporte información distinta al de 2.1.
+
+## 6. Apartado 2.5 — Seguridad
+
+Documenta los controles de seguridad previstos, respetando el PRD y las reglas del repositorio.
+
+Incluye:
+
+### Identidad y sesiones
+
+- Autenticación mediante Supabase Auth como tecnología prevista.
+- Verificación de tokens en NestJS.
+- Separación entre identidad autenticada y autorización funcional.
+- Protección de sesiones y secretos.
+
+### Autorización municipal
+
+- Evaluación por usuario, rol, municipio y operación.
+- Usuarios con distintos roles en distintos municipios.
+- Separación entre administradores globales y municipales.
+- Autorización obligatoria en servidor.
+- Filtrado de consultas por ámbito municipal.
+- Protección frente a acceso a recursos de otros municipios.
+
+No definas todavía la matriz exhaustiva de permisos: OPEN-008 sigue abierta.
+
+### Incidencias y territorio
+
+- Validación de municipios habilitados.
+- Validación de la ubicación confirmada frente a geometrías oficiales.
+- Protección de transiciones de estado.
+- Registro de cambios y auditoría.
+
+No resuelvas la matriz completa de transiciones pendiente.
+
+### Privacidad y almacenamiento
+
+- Separación entre información pública, privada del autor e interna municipal.
+- Fotografías originales protegidas.
+- Versiones publicables moderadas y sin EXIF.
+- Control de acceso a archivos y URLs firmadas.
+- Prevención de exposición de datos mediante API, notificaciones y tiempo real.
+
+### Seguridad de integraciones
+
+- Credenciales protegidas.
+- Gestión centralizada de proveedores de IA.
+- Minimización de datos enviados a IA.
+- Presupuesto global compartido.
+- Validación de entradas y gestión segura de errores.
+- Protección de canales en tiempo real.
+
+Distingue expresamente los controles diseñados de los implementados.
+
+Actualmente no existe implementación ni auditoría de seguridad.
+
+## 7. Apartado 2.6 — Tests
+
+Documenta una estrategia de pruebas prevista.
+
+Organízala de forma breve y práctica:
+
+### Pruebas unitarias
+
+- Reglas de negocio del dominio.
+- Validaciones de habilitación municipal.
+- Condiciones de autorización.
+- Reglas del ciclo de vida cuando estén aprobadas.
+
+### Pruebas de integración
+
+- Persistencia con PostgreSQL.
+- Consultas espaciales PostGIS.
+- Relación entre usuarios, municipios y roles.
+- Transacciones de cambio de estado e historial.
+- Adaptadores de servicios externos cuando corresponda.
+
+### Pruebas de API y seguridad
+
+- Autenticación obligatoria.
+- Acceso denegado entre municipios.
+- Validación territorial.
+- Validación y asignación de incidencias.
+- Protección de campos internos.
+- Contratos OpenAPI.
+
+### Pruebas funcionales
+
+Incluye casos representativos de:
+
+- US-001 — Registrar incidencia.
+- US-002 — Validar incidencia.
+- US-003 — Asignar incidencia.
+
+Menciona escenarios positivos y negativos.
+
+No escribas código de tests.
+
+No afirmes que se han ejecutado pruebas de aplicación.
+
+Indica explícitamente que la estrategia es propuesta y que no existen resultados de pruebas todavía.
+
+## 8. Coherencia y revisión
+
+Al finalizar, verifica:
+
+1. Que 2.3–2.6 son coherentes con la arquitectura propuesta en 2.1 y 2.2.
+2. Que Clean Architecture, arquitectura hexagonal y monolito modular se presentan de manera compatible.
+3. Que el dashboard incluye Next.js, TypeScript, Tailwind y shadcn/ui.
+4. Que Flutter mantiene una aplicación única para ciudadano y operario.
+5. Que el backend centraliza autorización, territorio y transiciones.
+6. Que PostgreSQL/PostGIS es la autoridad de pertenencia territorial.
+7. Que las decisiones abiertas del PRD siguen abiertas.
+8. Que la IA no es una dependencia obligatoria.
+9. Que las tecnologías previstas no se presentan como implementadas.
+10. Que no se ha introducido infraestructura innecesaria.
+11. Que las historias US-001, US-002 y US-003 siguen siendo coherentes con la arquitectura.
+
+Comprueba también si el Mermaid de 2.1 puede visualizarse con los medios ya disponibles, sin instalar herramientas ni modificar dependencias. Si no puedes comprobarlo, indícalo sin afirmar que está validado.
+
+No modifiques los apartados 2.1 y 2.2 salvo que detectes una contradicción objetiva. En ese caso, informa del problema en lugar de cambiar su contenido automáticamente.
+
+## 9. Edición permitida
+
+Modifica exclusivamente los apartados 2.3, 2.4, 2.5 y 2.6 de `readme.md`.
+
+Respeta la estructura y los encabezados originales.
+
+No modifiques:
+
+- `docs/PRD.md`.
+- `PROJECT_CONTEXT.md`.
+- `prompts.md`.
+- `AGENTS.md`.
+- `CLAUDE.md`.
+- `.claude/`.
+- Las historias de usuario.
+- Los apartados 2.1 y 2.2.
+
+No crees documentos de arquitectura adicionales ni ADRs.
+
+## 10. Restricciones finales
+
+- No generes código ni tests.
+- No inicialices Flutter, Next.js ni NestJS.
+- No crees carpetas o archivos.
+- No instales dependencias.
+- No diseñes todavía el modelo físico de datos.
+- No generes contratos OpenAPI.
+- No redactes tickets.
+- No inicialices OpenSpec.
+- No organices todavía el backlog por épicas.
+- No hagas commits, push, Pull Requests ni merges.
+
+## 11. Entrega del resultado
+
+Devuélveme:
+
+1. Resumen de los apartados completados.
+2. Estructura propuesta del monorepo.
+3. Principales medidas de seguridad y pruebas previstas.
+4. Decisiones técnicas que requieren mi aprobación.
+5. Riesgos y cuestiones abiertas relevantes.
+6. Comprobaciones realizadas y sus limitaciones.
+7. Diff de `readme.md` y estado Git.
+
+Detente después de aplicar los cambios. Espera mi revisión antes de continuar.
+````
+
 **Prompt 2:**
 
 **Prompt 3:**
@@ -334,6 +971,8 @@ Espera mi revisión.
 ### **2.4. Infraestructura y despliegue**
 
 **Prompt 1:**
+
+*Véase el Prompt 1 de 2.3: un único prompt cubrió los apartados 2.3 a 2.6.*
 
 **Prompt 2:**
 
@@ -343,6 +982,8 @@ Espera mi revisión.
 
 **Prompt 1:**
 
+*Véase el Prompt 1 de 2.3: un único prompt cubrió los apartados 2.3 a 2.6.*
+
 **Prompt 2:**
 
 **Prompt 3:**
@@ -350,6 +991,8 @@ Espera mi revisión.
 ### **2.6. Tests**
 
 **Prompt 1:**
+
+*Véase el Prompt 1 de 2.3: un único prompt cubrió los apartados 2.3 a 2.6.*
 
 **Prompt 2:**
 
@@ -361,9 +1004,397 @@ Espera mi revisión.
 
 **Prompt 1:**
 
+````text
+# CityFix — Modelo de datos PostgreSQL/PostGIS
+
+Actúa como Senior Database Architect especializado en PostgreSQL, PostGIS, modelado relacional, sistemas multimunicipio y arquitectura modular.
+
+## 1. Objetivo
+
+Completar exclusivamente la sección 3 de `readme.md`:
+
+- 3.1. Diagrama del modelo de datos.
+- 3.2. Descripción de entidades principales.
+
+Diseña un modelo lógico propuesto para CityFix, coherente con el PRD aprobado, la arquitectura documentada y las tres historias representativas.
+
+El modelo debe contemplar el producto completo a alto nivel, pero detallar especialmente las entidades necesarias para:
+
+- US-001 — Registrar incidencia básica.
+- US-002 — Validar incidencia.
+- US-003 — Asignar incidencia validada.
+
+No se requiere diseñar todo el producto con el mismo nivel de detalle.
+
+## 2. Fuentes obligatorias
+
+Antes de trabajar:
+
+1. Comprueba la rama y el estado Git.
+2. Lee `AGENTS.md`, `CLAUDE.md` y las reglas aplicables.
+3. Lee `docs/PRD.md` completo.
+4. Lee `PROJECT_CONTEXT.md`.
+5. Lee `readme.md`, especialmente las secciones 2, 3 y 5.
+
+El PRD es la fuente de verdad funcional.
+
+Distingue entre requisitos aprobados, preferencias técnicas, propuestas de modelado y cuestiones abiertas.
+
+No modifiques las decisiones D01–D20 ni resuelvas unilateralmente cuestiones OPEN.
+
+## 3. Modelo territorial
+
+Propón una representación relacional para:
+
+- Comunidades autónomas.
+- Provincias.
+- Municipios con identificador oficial.
+- Geometrías municipales procedentes de fuentes oficiales.
+- Procedencia y versión de los datos territoriales.
+- Habilitación operativa del municipio, independiente de su pertenencia al catálogo.
+
+Considera que un municipio puede tener enclaves y territorios discontinuos.
+
+Evalúa el uso de `MULTIPOLYGON` con SRID adecuado y de índices espaciales GiST.
+
+La validación de pertenencia debe ejecutarse en PostgreSQL/PostGIS desde el backend.
+
+No confundas:
+
+1. Existencia oficial del municipio.
+2. Pertenencia geográfica del punto.
+3. Habilitación operativa en CityFix.
+
+No presupongas que el catálogo o las geometrías ya han sido descargados, importados o validados.
+
+## 4. Identidad y roles municipales
+
+Propón entidades para:
+
+- Usuarios internos de CityFix vinculados a un identificador de Supabase Auth.
+- Roles funcionales.
+- Asociaciones entre usuarios, roles y municipios.
+- Alcance global y municipal de la autorización.
+
+Debe ser posible que:
+
+- Un usuario tenga varios municipios.
+- Un usuario tenga roles distintos en municipios diferentes.
+- El administrador global tenga permisos de plataforma.
+- Los administradores municipales estén restringidos a su ámbito.
+
+No copies contraseñas ni datos de autenticación gestionados por Supabase Auth.
+
+Distingue las relaciones persistidas de las políticas de autorización que pertenecerán al dominio.
+
+No inventes una matriz completa de permisos.
+
+## 5. Incidencias y categorías
+
+Propón entidades para representar:
+
+- Incidencia y autor.
+- Municipio validado.
+- Ubicación confirmada.
+- Categoría.
+- Estado operativo.
+- Condición de publicación pública independiente del estado operativo.
+- Fecha de creación y actualización.
+- Historial de cambios y decisiones.
+
+El modelo debe respetar los siete estados principales aprobados:
+
+- Registrada.
+- En revisión.
+- Validada.
+- Asignada.
+- En curso.
+- Resuelta.
+- Cerrada.
+
+No inventes estados terminales adicionales ni decidas la representación formal del rechazo, reapertura o validación territorial ambigua.
+
+Si una entidad necesita representar una condición cuyo diseño funcional sigue abierto, señálalo como pendiente y propone una solución provisional únicamente cuando resulte necesaria para explicar el modelo.
+
+Considera también la configuración municipal de categorías y la preservación de clasificaciones históricas.
+
+## 6. Asignaciones e historial
+
+Propón una representación que permita:
+
+- Asignar una incidencia a un operario autorizado.
+- Conocer al responsable actual.
+- Conservar el historial de asignaciones y reasignaciones.
+- Registrar qué gestor decidió cada asignación.
+- Registrar fechas y actuaciones.
+- Mantener coherencia entre cambios de estado, asignaciones y auditoría.
+
+Evalúa cómo evitar inconsistencias y duplicaciones de información.
+
+No presupongas reglas de disponibilidad de operarios que todavía no están definidas.
+
+## 7. Capacidades globales futuras
+
+Contempla las relaciones principales necesarias para:
+
+- Fotografías originales y versiones publicables.
+- Moderación y visibilidad de contenidos.
+- Duplicados y vínculos entre incidencias.
+- Solicitudes de reapertura y desvinculación.
+- Notificaciones y preferencias de canales.
+- Auditoría.
+- IA opcional y su consumo.
+
+Estas capacidades forman parte de la visión global, pero no requieren el mismo nivel de detalle que el flujo US-001–US-003.
+
+Evita crear tablas especulativas para reglas funcionales todavía abiertas.
+
+Si alguna capacidad necesita más decisiones antes de poder modelarse correctamente, documenta esa dependencia.
+
+## 8. Apartado 3.1 — Diagrama Mermaid
+
+Elabora un diagrama `erDiagram` que muestre:
+
+- Entidades principales.
+- Relaciones y cardinalidades.
+- Claves primarias.
+- Claves foráneas principales.
+
+Prioriza la legibilidad.
+
+Si el modelo completo resulta demasiado grande para un único diagrama, muestra el núcleo relacional de las tres historias e identifica en texto las extensiones futuras.
+
+No generes diagramas duplicados ni documentos adicionales.
+
+Comprueba la sintaxis Mermaid con los medios disponibles, sin instalar herramientas. Si no puedes validarla, indícalo expresamente.
+
+## 9. Apartado 3.2 — Descripción de entidades
+
+Documenta las entidades principales con suficiente detalle para la primera entrega:
+
+- Nombre y propósito.
+- Atributos relevantes.
+- Tipos PostgreSQL/PostGIS propuestos.
+- PK y FK.
+- Cardinalidades.
+- Restricciones `NOT NULL`, `UNIQUE` y otras necesarias.
+- Índices relevantes.
+- Consideraciones de integridad, privacidad y aislamiento municipal.
+
+No inventes requisitos funcionales para justificar estructuras técnicas.
+
+Evita un catálogo excesivo de columnas de funcionalidades que todavía no están refinadas.
+
+## 10. Coherencia técnica
+
+Comprueba que el diseño:
+
+1. Es compatible con PostgreSQL/PostGIS.
+2. Es compatible con la arquitectura NestJS y Clean Architecture propuesta.
+3. Considera las limitaciones de Prisma con tipos y operaciones espaciales.
+4. Permite autorización multimunicipio.
+5. Permite registrar incidencias únicamente en municipios habilitados.
+6. Separa ubicación, municipio y habilitación.
+7. Conserva la trazabilidad de validaciones y asignaciones.
+8. Distingue publicación pública de estado operativo.
+9. No depende de IA.
+10. No contradice las historias US-001, US-002 y US-003.
+
+No des por decidido cómo se resuelven OPEN-002, OPEN-005, OPEN-008, OPEN-016 u otras cuestiones abiertas.
+
+## 11. Restricciones
+
+Modifica exclusivamente los apartados 3.1 y 3.2 de `readme.md`.
+
+No modifiques:
+
+- `docs/PRD.md`.
+- `PROJECT_CONTEXT.md`.
+- `prompts.md`.
+- La sección 2 de arquitectura.
+- La sección 5 de historias.
+- Las instrucciones del repositorio.
+
+No crees archivos adicionales, esquemas Prisma, migraciones ni scripts SQL.
+
+No inicialices aplicaciones ni bases de datos.
+
+No instales dependencias ni inicialices OpenSpec.
+
+No generes contratos API ni tickets.
+
+No hagas commits, push, Pull Requests ni merges.
+
+## 12. Resultado esperado
+
+Devuélveme:
+
+1. Resumen del modelo diseñado.
+2. Entidades principales y relaciones.
+3. Decisiones técnicas propuestas que requieren aprobación.
+4. Cuestiones abiertas y riesgos relevantes.
+5. Comprobaciones efectuadas y sus limitaciones.
+6. Diff de `readme.md`.
+7. Estado Git.
+
+Detente después de aplicar y verificar los cambios. Espera mi revisión.
+````
+
 **Prompt 2:**
 
+````text
+# CityFix — Revisión final del modelo de datos y cuestiones abiertas
+
+Actúa como Senior Database Architect y Product Engineer.
+
+Ya están redactados los apartados 3.1 y 3.2 de `readme.md`. No queremos rehacer el modelo ni reabrir el discovery general.
+
+## Objetivo
+
+Revisar tres aspectos concretos antes de cerrar el modelo de datos:
+
+1. Compatibilidad con las incidencias pendientes de validación territorial.
+2. Dependencia de OPEN-008 para validar y asignar incidencias.
+3. Solidez de las decisiones técnicas propuestas.
+
+## Fuentes
+
+Lee `docs/PRD.md`, especialmente D01, D02, D03, D07, OPEN-001, OPEN-002, OPEN-005 y OPEN-008.
+
+Lee las secciones 2, 3 y 5 de `readme.md`, así como las instrucciones del repositorio.
+
+El PRD aprobado es la fuente de verdad. No modifiques sus decisiones ni requisitos.
+
+## 1. Compatibilidad territorial
+
+Revisa la tensión entre:
+
+- La aceptación de incidencias pendientes de validación territorial aprobada en D03.
+- La prohibición de nuevos avisos en municipios no habilitados, según D01.
+- Las columnas `municipality_id` y `location_boundary_id` actualmente obligatorias en `incidents`.
+- Los siete estados operativos aprobados.
+
+Compara únicamente dos alternativas razonables:
+
+A. Mantener una entidad de incidencia con información territorial opcional y un estado de validación territorial independiente.
+
+B. Utilizar una entidad de recepción territorial pendiente, separada de la incidencia operativa.
+
+Evalúa complejidad, integridad, trazabilidad, autorización y evolución futura.
+
+Recomienda la alternativa más sencilla que respete las decisiones aprobadas.
+
+No inventes una política para los casos que siguen abiertos en OPEN-001 y OPEN-005.
+
+No añadas estados operativos nuevos.
+
+## 2. Transiciones y permisos
+
+Comprueba qué condiciones de US-002 y US-003 están aprobadas y cuáles dependen de OPEN-008.
+
+Separa:
+
+- Comportamientos aprobados.
+- Reglas técnicas propuestas.
+- Decisiones funcionales todavía pendientes.
+
+No diseñes la matriz completa de transiciones ni resuelvas OPEN-008 unilateralmente.
+
+Comprueba que el modelo permitirá implementar las reglas cuando se aprueben.
+
+## 3. Decisiones técnicas
+
+Revisa las nueve decisiones propuestas al final de 3.2.
+
+Presta especial atención a:
+
+- Integridad relacional entre municipios, roles e incidencias.
+- Índices únicos parciales y asignación vigente.
+- Enumerados nativos de PostgreSQL frente a alternativas evolutivas.
+- Modelo de auditoría.
+- Prisma y PostGIS.
+- Coherencia de las claves foráneas y cardinalidades.
+- Consistencia en operaciones concurrentes.
+
+Distingue claramente los riesgos reales de las mejoras opcionales.
+
+## 4. Resultado esperado
+
+Primero presenta:
+
+1. Incompatibilidades reales con el PRD.
+2. Alternativa recomendada para validación territorial pendiente.
+3. Decisiones funcionales que necesariamente requieren aprobación.
+4. Ajustes técnicos mínimos propuestos.
+
+Después aplica únicamente las correcciones documentales que sean compatibles con decisiones ya aprobadas y que no requieran elegir una política funcional abierta.
+
+Si una corrección exige una nueva decisión de producto, no la apliques: déjala claramente señalada para mi revisión.
+
+Mantén la estructura y el nivel de detalle actuales del modelo.
+
+## Restricciones
+
+Modifica únicamente la sección 3 de `readme.md`, cuando proceda.
+
+No modifiques el PRD, la arquitectura, las historias ni `prompts.md`.
+
+No crees documentos adicionales, código, migraciones, SQL ni esquemas Prisma.
+
+No hagas commits, push, PRs ni merges.
+
+Devuélveme un resumen de los cambios, las decisiones pendientes, las comprobaciones realizadas y el diff.
+
+Detente después de la revisión.
+````
+
 **Prompt 3:**
+
+*Un único mensaje con dos bloques pegados (cierre de la revisión y revisión de Prisma/PostGIS), transcritos en orden y separados por una línea en blanco.*
+
+````text
+# CityFix — Cierre de la revisión del modelo de datos
+
+He revisado la propuesta de modelo lógico de la sección 3 de `readme.md`.
+
+Apruebo como dirección de diseño las diez decisiones técnicas propuestas, incluida la alternativa A para validación territorial pendiente.
+
+Confirmo SUP-003 para el diseño: la condición de validación territorial es independiente de los siete estados operativos de la incidencia.
+
+Esta aprobación no resuelve OPEN-001, OPEN-002, OPEN-005, OPEN-008 ni ninguna otra cuestión abierta del PRD.
+
+## Tarea
+
+1. Actualiza únicamente las menciones de la sección 3 de `readme.md` que todavía presenten estas diez decisiones como pendientes de mi aprobación. Deben quedar como decisiones de diseño lógico aceptadas, pendientes de implementación y validación técnica.
+2. Mantén visibles los riesgos de Prisma/PostGIS, la importación territorial, la integridad concurrente y las decisiones funcionales pendientes.
+3. No marques el modelo físico como definitivo ni el Mermaid como validado.
+4. Comprueba que los avisos con `territorial_status = PENDING` no pueden asignarse, validarse municipalmente ni publicarse conforme al diseño documentado.
+5. Revisa que las tres historias US-001, US-002 y US-003 sigan siendo coherentes con el modelo.
+6. No hagas más refactorizaciones ni amplíes las entidades.
+
+No modifiques `docs/PRD.md`, `prompts.md`, arquitectura ni historias.
+
+No crees archivos, código, migraciones ni esquemas Prisma.
+
+No hagas commits, push, PR ni merge.
+
+Muéstrame únicamente el diff de estos ajustes finales, las comprobaciones y el estado Git.
+
+Revisa también las referencias a Prisma y PostGIS en la sección 3 de `readme.md`.
+
+La documentación actual de Prisma ORM 8 describe una extensión oficial `@prisma/orm-extension-postgis` para trabajar con geometrías y consultas espaciales.
+
+Actualiza únicamente la valoración del riesgo técnico:
+
+- No presentes `Unsupported` y SQL directo como la única solución posible.
+- Incluye el soporte geoespacial de Prisma ORM 8 como alternativa prioritaria para evaluar.
+- Mantén la necesidad de verificar versiones, migraciones, índices espaciales, operaciones PostGIS y compatibilidad real.
+- Conserva SQL parametrizado en adaptadores como alternativa si alguna operación no está soportada.
+- No cambies todavía la elección definitiva de versiones ni el modelo de entidades.
+- No instales dependencias ni ejecutes migraciones.
+
+No modifiques otros apartados o archivos ni hagas commits.
+````
 
 ---
 
@@ -371,7 +1402,167 @@ Espera mi revisión.
 
 **Prompt 1:**
 
+````text
+# CityFix — Especificación OpenAPI de las tres historias representativas
+
+Actúa como Senior Backend Architect especializado en diseño API REST, OpenAPI 3.1, NestJS y sistemas multimunicipio.
+
+## Objetivo
+
+Completar exclusivamente la sección 4 de `readme.md` con un contrato OpenAPI propuesto para exactamente tres operaciones:
+
+1. POST /incidents — US-001.
+2. POST /incidents/{id}/validation — US-002.
+3. POST /incidents/{id}/assignments — US-003.
+
+No implementar ningún endpoint.
+
+## Fuentes
+
+Antes de editar:
+
+- Comprueba la rama y el estado Git.
+- Lee AGENTS.md y las reglas aplicables.
+- Lee docs/PRD.md.
+- Lee PROJECT_CONTEXT.md.
+- Lee readme.md, especialmente las secciones 2, 3, 4 y 5.
+
+El PRD es la fuente funcional de verdad. Las tres historias definen el alcance representativo y el modelo lógico condiciona las relaciones de datos.
+
+## Diseño del contrato
+
+Utiliza OpenAPI 3.1 en YAML dentro de la sección 4 del README.
+
+Incluye:
+
+- Información y versión del contrato propuesto.
+- Seguridad mediante Bearer JWT de Supabase Auth.
+- Los tres paths y sus operaciones.
+- Parámetros y cuerpos de solicitud.
+- Esquemas de entrada y salida.
+- Respuestas de éxito y error.
+- Identificadores de operación.
+- Ejemplos ficticios.
+- Referencias a US-001, US-002 y US-003.
+
+Mantén el contrato compacto y legible; no añadas endpoints auxiliares.
+
+### POST /incidents
+
+Debe reflejar:
+
+- Ciudadano autenticado.
+- Municipio solicitado, categoría y descripción.
+- Punto geográfico mediante coordenadas compatibles con el modelo lógico.
+- Confirmación expresa de ubicación.
+- Validación territorial y habilitación municipal en backend.
+- Creación en estado REGISTERED, con territorial_status DETERMINED y sin publicación.
+- Asociación del autor desde la identidad autenticada, nunca desde un identificador enviado por el cliente.
+- Posibilidad de responder que se requiere confirmar una corrección municipal, sin registrar todavía la incidencia.
+
+No incluyas dentro de este endpoint el flujo territorial ambiguo fuera del alcance de US-001.
+
+Considera idempotencia de creación como propuesta técnica, sin presentarla como requisito funcional aprobado.
+
+### POST /incidents/{id}/validation
+
+Debe reflejar:
+
+- Gestor autenticado y autorizado para el municipio de la incidencia.
+- Incidencia con territorio determinado.
+- Resultado VALIDATED cuando la operación procede.
+- Historial de la decisión.
+- Sin publicación ni asignación automática.
+
+No inventes los estados de origen admitidos. OPEN-008 permanece abierta.
+
+Evita incluir campos obligatorios que el PRD no define.
+
+### POST /incidents/{id}/assignments
+
+Debe reflejar:
+
+- Gestor autorizado.
+- Operario autorizado en el municipio correspondiente.
+- Identificador del operario como entrada.
+- Incidencia con territorio determinado.
+- Resultado ASSIGNED y registro de asignación e historial.
+- Sin iniciar la intervención.
+
+La historia parte de una incidencia VALIDATED; no conviertas ese caso representativo en una matriz general de transiciones.
+
+No inventes reglas de disponibilidad de operarios.
+
+## Seguridad y privacidad
+
+- NestJS es la autoridad para autenticación, autorización, territorio y cambios de estado.
+- No permitas asignar el municipio o los roles a partir de datos no confiables del cliente.
+- No expongas identidad del ciudadano, datos internos o coordenadas a usuarios no autorizados.
+- Evita revelar la existencia de incidencias fuera del ámbito municipal del solicitante.
+- Usa errores con estructura coherente y sin datos sensibles.
+- Nunca permitas validar, asignar ni publicar incidencias con territorial_status PENDING.
+
+## Cuestiones abiertas
+
+Identifica expresamente los aspectos de la API que dependen de OPEN-008, OPEN-016 y otras cuestiones relevantes.
+
+Si una decisión pendiente impide fijar exactamente un código de error, campo o transición, utiliza una propuesta documentada y diferenciada, sin presentarla como comportamiento aprobado.
+
+No resuelvas las OPEN ni modifiques el PRD.
+
+## Verificación
+
+Comprueba:
+
+1. Exactamente tres operaciones API.
+2. YAML sintácticamente válido, con los medios disponibles y sin instalar dependencias.
+3. Coherencia de request/response con el modelo de datos.
+4. Trazabilidad con los criterios de aceptación.
+5. Seguridad por usuario, municipio y operación.
+6. Separación de estado operativo y territorial.
+7. Ninguna regla funcional inventada.
+8. Ninguna capacidad presentada como implementada.
+
+Si no puedes validar OpenAPI con una herramienta real, indícalo.
+
+## Restricciones
+
+Modifica únicamente la sección 4 de readme.md.
+
+No crees archivos adicionales.
+
+No modifiques PRD, arquitectura, modelo de datos, historias ni prompts.md.
+
+No generes código, tests, esquemas Prisma ni migraciones.
+
+No inicialices OpenSpec ni aplicaciones.
+
+No hagas commits, push, PR ni merges.
+
+Entrega un resumen breve, decisiones pendientes, comprobaciones realizadas, diff y estado Git.
+
+Detente después de la edición.
+````
+
 **Prompt 2:**
+
+````text
+Revisa el contrato OpenAPI 3.1 de la sección 4 de `readme.md` para cerrar dos ambigüedades documentales.
+
+1. En el ejemplo de respuesta de `validateIncident`, aclara que `fromStatus: REGISTERED` es ilustrativo y no aprueba la transición directa `REGISTERED → VALIDATED`. OPEN-008 sigue pendiente. No modifiques la historia US-002 ni establezcas estados de origen definitivos.
+
+2. En `municipalityCorrectionConfirmed`, aclara que el booleano es una propuesta de contrato y no prueba por sí solo que se haya aceptado una corrección concreta. El backend siempre vuelve a comprobar el punto, el municipio y su habilitación. La garantía del flujo de confirmación se concretará antes de implementar. No diseñes ahora nuevos endpoints ni mecanismos de tokens.
+
+Además:
+- Comprueba que los ejemplos siguen siendo coherentes con los esquemas.
+- Conserva exactamente tres operaciones.
+- Mantén las demás decisiones técnicas como propuestas.
+- No modifiques otras secciones ni otros archivos.
+- No instales herramientas ni generes código.
+- No hagas commit, push, PR ni merge.
+
+Muestra el diff concreto, las comprobaciones y el estado Git. Detente después de aplicar los ajustes.
+````
 
 **Prompt 3:**
 
