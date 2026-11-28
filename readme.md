@@ -975,6 +975,598 @@ Aceptadas como dirección de diseño lógico, pendientes de implementación y va
 
 > Si tu backend se comunica a través de API, describe los endpoints principales (máximo 3) en formato OpenAPI. Opcionalmente puedes añadir un ejemplo de petición y de respuesta para mayor claridad
 
+**Estado:** contrato **propuesto** pendiente de revisión. No existe ningún endpoint, controlador ni servidor; nada está implementado ni verificado. Cubre exactamente tres operaciones, una por historia representativa (sección 5), y no es la API completa de CityFix.
+
+| Categoría | Contenido | Fuente |
+|---|---|---|
+| Requisito aprobado | Autenticación del ciudadano, confirmación expresa de ubicación, validación territorial y habilitación municipal, autorización por usuario, rol y municipio comprobada en el servidor, historial, separación entre tramitación y publicación | [`docs/PRD.md`](docs/PRD.md) (D01–D20) y criterios de aceptación de US-001 a US-003 |
+| Dato de entrada del modelo | Campos y relaciones (`incidents`, `incident_assignments`, `incident_events`, `territorial_status`) | Sección 3 |
+| Propuesta técnica | Rutas, nombres de campos, códigos HTTP y de error, `Idempotency-Key`, flujo de confirmación de corrección, rechazo de campos desconocidos y longitud máxima de la descripción | Este apartado; requiere aprobación |
+| Pendiente | OPEN-008 (estados de origen y matriz de permisos), OPEN-016 (categorías), OPEN-006, OPEN-005, SUP-001 y «operario disponible» | PRD §16 |
+
+```yaml
+openapi: 3.1.0
+info:
+  title: CityFix API — contrato propuesto de las historias representativas
+  version: 0.1.0-draft
+  summary: US-001 (registrar), US-002 (validar) y US-003 (asignar). Propuesta, sin implementación.
+  description: |
+    Contrato PROPUESTO. No hay ningún endpoint implementado ni aprobado.
+    NestJS es la autoridad de autenticación, autorización, territorio y cambios de estado.
+    El rol y el municipio del usuario se leen de la base de datos de CityFix en cada solicitud;
+    nunca del token ni de datos enviados por el cliente. El usuario autor, el gestor y el
+    municipio de una incidencia existente se resuelven siempre en el servidor.
+    Los ejemplos son ficticios. Las cuestiones OPEN-* citadas siguen abiertas.
+servers:
+  - url: https://{apiHost}
+    variables:
+      apiHost:
+        default: api.example.invalid
+security:
+  - supabaseJwt: []
+tags:
+  - name: Incidents
+paths:
+  /incidents:
+    post:
+      tags: [Incidents]
+      operationId: registerIncident
+      summary: Registrar una incidencia básica (US-001)
+      description: |
+        Rol y ámbito: cualquier ciudadano autenticado y activo; el ciudadano no es un rol persistido.
+        El autor se toma de la identidad verificada; el cliente no puede enviarlo.
+        El servidor comprueba, en una sola transacción: confirmación expresa de la ubicación,
+        pertenencia del punto a la geometría oficial, habilitación del municipio resultante y
+        categoría habilitada en él. Si todo es correcto crea la incidencia en `REGISTERED`, con
+        `territorial_status = DETERMINED`, `is_published = false` y el evento `INCIDENT_REGISTERED`.
+        Si el punto pertenece claramente a otro municipio habilitado, responde 409
+        `MUNICIPALITY_CORRECTION_REQUIRED` sin registrar nada; el ciudadano repite la solicitud
+        con `municipalityId` igual al propuesto y `municipalityCorrectionConfirmed: true`.
+        Un punto cuyo municipio no puede determinarse con certeza no se registra en esta operación;
+        el tratamiento de ese caso (RF-TER-012) queda fuera de US-001 y no se define aquí.
+        Criterios: CitizenRegistersBasicIncident, UnauthenticatedOrExpiredSessionCannotRegister,
+        UnconfirmedLocationIsNotRegistered, NonEnabledMunicipalityRejectsRegistration,
+        LocationOutsideSelectedMunicipalityRequiresCorrectionConfirmation.
+      x-user-story: US-001
+      x-open-questions: [OPEN-016, SUP-001]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: |
+            PROPUESTA técnica (no es un requisito funcional aprobado). Identificador único generado
+            por el cliente para evitar avisos duplicados por reintentos de red. Con la misma clave
+            y el mismo cuerpo, el servidor devuelve el resultado original sin crear otra incidencia;
+            con la misma clave y otro cuerpo responde 409 `IDEMPOTENCY_KEY_REUSED`.
+            Ámbito, caducidad y almacenamiento de la clave sin definir.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterIncidentRequest'
+            examples:
+              basic:
+                summary: Registro básico (datos ficticios)
+                value:
+                  municipalityId: 7b1f0c52-3c1e-4c8e-9a53-1d2f6a0b9e01
+                  categoryId: 0e5d3a40-8d7b-4f6e-b2a1-5c9e4d3f7a02
+                  description: Hueco en la calzada junto al paso de peatones.
+                  location:
+                    latitude: 40.0001
+                    longitude: -3.0001
+                  locationConfirmed: true
+              correctionConfirmed:
+                summary: Repetición tras aceptar la corrección propuesta
+                value:
+                  municipalityId: 3a9c7e11-52b4-4d0f-8a6e-9f1b2c4d5e03
+                  categoryId: 0e5d3a40-8d7b-4f6e-b2a1-5c9e4d3f7a02
+                  description: Hueco en la calzada junto al paso de peatones.
+                  location:
+                    latitude: 40.0001
+                    longitude: -3.0001
+                  locationConfirmed: true
+                  municipalityCorrectionConfirmed: true
+      responses:
+        '201':
+          description: Incidencia registrada. Vista privada del autor; no es pública.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredIncident'
+              example:
+                id: c4f2a8d0-6b3e-4e1a-9d57-0a8b7c6d5e04
+                status: REGISTERED
+                territorialStatus: DETERMINED
+                municipality:
+                  id: 7b1f0c52-3c1e-4c8e-9a53-1d2f6a0b9e01
+                  name: Municipio de Ejemplo
+                categoryId: 0e5d3a40-8d7b-4f6e-b2a1-5c9e4d3f7a02
+                description: Hueco en la calzada junto al paso de peatones.
+                location:
+                  latitude: 40.0001
+                  longitude: -3.0001
+                locationConfirmedAt: '2026-01-15T10:30:00Z'
+                isPublished: false
+                createdAt: '2026-01-15T10:30:00Z'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: |
+            No se registra nada. Códigos propuestos: `MUNICIPALITY_CORRECTION_REQUIRED` (el punto
+            pertenece claramente a otro municipio habilitado; `details.proposedMunicipality`) e
+            `IDEMPOTENCY_KEY_REUSED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                correctionRequired:
+                  value:
+                    code: MUNICIPALITY_CORRECTION_REQUIRED
+                    message: La ubicación confirmada pertenece a otro municipio. Confirme la corrección para continuar.
+                    requestId: 5d0e9c1a-2b7f-4a63-8e14-7f3a6b2c9d05
+                    details:
+                      proposedMunicipality:
+                        id: 3a9c7e11-52b4-4d0f-8a6e-9f1b2c4d5e03
+                        name: Otro Municipio de Ejemplo
+        '422':
+          description: |
+            No se registra nada. Códigos propuestos: `LOCATION_NOT_CONFIRMED`,
+            `MUNICIPALITY_NOT_ENABLED` (el seleccionado o el que corresponde al punto; el mensaje
+            al ciudadano no está definido, SUP-001), `CATEGORY_NOT_AVAILABLE` (categoría inexistente
+            o no habilitada en el municipio; depende de OPEN-016) y `LOCATION_NOT_DETERMINED`
+            (punto sin municipio claro; su tratamiento está fuera de US-001).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: LOCATION_NOT_CONFIRMED
+                message: Debe confirmar expresamente la ubicación.
+                requestId: 5d0e9c1a-2b7f-4a63-8e14-7f3a6b2c9d06
+  /incidents/{id}/validation:
+    post:
+      tags: [Incidents]
+      operationId: validateIncident
+      summary: Validar una incidencia (US-002)
+      description: |
+        Rol y ámbito: usuario con rol de gestor no revocado en el municipio de la incidencia
+        (RF-INC-003, RN-ROL-003). Si el administrador municipal puede ejercer de gestor depende de OPEN-006.
+        El municipio se resuelve en el servidor a partir de la incidencia. Una incidencia inexistente,
+        de otro municipio o con `territorial_status = PENDING` es indistinguible de una inexistente
+        para quien no tiene ámbito (404); nunca se valida una incidencia `PENDING`.
+        Resultado: estado `VALIDATED` y evento `INCIDENT_VALIDATED` con autor y fecha, en una sola
+        transacción y con escritura condicional. No publica ni asigna: `incident_publications` y
+        `incident_assignments` no se tocan. No hay cuerpo: el PRD no define datos de entrada.
+        Los estados de origen admitidos NO están decididos (OPEN-008): el contrato no los enumera;
+        `INCIDENT_STATE_NOT_ALLOWED` cubre cualquier estado que la política vigente no permita.
+        Criterios: ManagerValidatesRegisteredIncident, ManagerOutsideMunicipalScopeCannotValidate,
+        AlreadyValidatedIncidentIsNotValidatedTwice (propuesto), ValidationDoesNotPublishOrAssign.
+      x-user-story: US-002
+      x-open-questions: [OPEN-008, OPEN-006, OPEN-005]
+      parameters:
+        - $ref: '#/components/parameters/IncidentId'
+      responses:
+        '200':
+          description: Incidencia validada. Sin publicación ni responsable asignado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationResult'
+              examples:
+                illustrative:
+                  summary: Ejemplo ilustrativo (datos ficticios)
+                  description: |
+                    `fromStatus: REGISTERED` es solo ilustrativo: refleja el estado en que US-001 deja
+                    la incidencia, pero NO aprueba la transición directa `REGISTERED → VALIDATED`.
+                    Los estados de origen admitidos siguen pendientes de OPEN-008 y `fromStatus`
+                    registra el estado real previo, sea cual sea el que la política vigente permita.
+                  value:
+                    incidentId: c4f2a8d0-6b3e-4e1a-9d57-0a8b7c6d5e04
+                    status: VALIDATED
+                    territorialStatus: DETERMINED
+                    isPublished: false
+                    hasCurrentAssignment: false
+                    historyEvent:
+                      id: 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c07
+                      eventType: INCIDENT_VALIDATED
+                      actorUserId: 2f4e6a8c-1b3d-4f5a-9c7e-8d0b2a4c6e08
+                      occurredAt: '2026-01-15T11:00:00Z'
+                      fromStatus: REGISTERED
+                      toStatus: VALIDATED
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/IncidentStateConflict'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /incidents/{id}/assignments:
+    post:
+      tags: [Incidents]
+      operationId: assignIncident
+      summary: Asignar una incidencia validada a un operario (US-003)
+      description: |
+        Rol y ámbito: gestor con rol no revocado en el municipio de la incidencia, y operario con rol
+        `OPERATOR` no revocado en ese mismo municipio (RF-INC-015, RN-INC-009). Ambas comprobaciones,
+        y el municipio, los resuelve el servidor; el cliente solo envía el identificador del operario.
+        Parte de una incidencia `VALIDATED` con `territorial_status = DETERMINED`; nunca se asigna una
+        incidencia `PENDING`. Resultado: estado `ASSIGNED`, nueva fila de asignación vigente y evento
+        `INCIDENT_ASSIGNED` en una sola transacción. La intervención no se inicia (no pasa a `IN_PROGRESS`).
+        Esta operación no es una reasignación ni define una matriz general de transiciones (OPEN-008).
+        No hay reglas de disponibilidad de operarios: «disponible» no está definido y el contrato no
+        introduce ninguna. Si no se asigna, la incidencia sigue `VALIDATED` y sin responsable.
+        Criterios: ManagerAssignsValidatedIncident, ManagerWithoutMunicipalPermissionCannotAssign,
+        AssignmentToOperatorOutsideAuthorizedScopeIsRejected, NoAvailableOperatorsKeepsIncidentPendingAssignment,
+        NonValidatedIncidentCannotBeAssigned (propuesto).
+      x-user-story: US-003
+      x-open-questions: [OPEN-008, OPEN-006, OPEN-005]
+      parameters:
+        - $ref: '#/components/parameters/IncidentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignIncidentRequest'
+            example:
+              assigneeUserId: 6d8f0a2c-4e6b-4a8d-b0c2-1e3f5a7c9d09
+      responses:
+        '201':
+          description: Asignación registrada. La incidencia queda `ASSIGNED`, sin intervención iniciada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentResult'
+              example:
+                incidentId: c4f2a8d0-6b3e-4e1a-9d57-0a8b7c6d5e04
+                status: ASSIGNED
+                assignment:
+                  id: b7c8d9e0-1f2a-4b3c-8d4e-5f6a7b8c9d10
+                  assigneeUserId: 6d8f0a2c-4e6b-4a8d-b0c2-1e3f5a7c9d09
+                  assignedByUserId: 2f4e6a8c-1b3d-4f5a-9c7e-8d0b2a4c6e08
+                  assignedAt: '2026-01-15T11:30:00Z'
+                  endedAt: null
+                historyEvent:
+                  id: e1f2a3b4-5c6d-4e7f-8a9b-0c1d2e3f4a11
+                  eventType: INCIDENT_ASSIGNED
+                  actorUserId: 2f4e6a8c-1b3d-4f5a-9c7e-8d0b2a4c6e08
+                  occurredAt: '2026-01-15T11:30:00Z'
+                  fromStatus: VALIDATED
+                  toStatus: ASSIGNED
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/IncidentStateConflict'
+        '422':
+          description: |
+            No se asigna y la incidencia no cambia. Código propuesto: `ASSIGNEE_NOT_ELIGIBLE`
+            (el usuario indicado no es operario autorizado en el municipio de la incidencia). El mensaje
+            no distingue entre usuario inexistente y operario de otro municipio.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                code: ASSIGNEE_NOT_ELIGIBLE
+                message: El usuario indicado no puede ser asignado a esta incidencia.
+                requestId: 5d0e9c1a-2b7f-4a63-8e14-7f3a6b2c9d12
+components:
+  securitySchemes:
+    supabaseJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT emitido por Supabase Auth. NestJS verifica firma, caducidad y emisor y lo asocia con
+        `app_users.auth_user_id`. El token prueba quién es el usuario; sus roles y municipios se
+        leen de la base de datos de CityFix.
+  parameters:
+    IncidentId:
+      name: id
+      in: path
+      required: true
+      description: Identificador de la incidencia. El municipio se deduce de ella en el servidor.
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    IncidentStatus:
+      type: string
+      description: Los siete estados operativos del PRD (RF-INC-001). Independiente de `territorialStatus` y de la publicación.
+      enum: [REGISTERED, IN_REVIEW, VALIDATED, ASSIGNED, IN_PROGRESS, RESOLVED, CLOSED]
+    Point:
+      type: object
+      description: Coordenadas WGS84 (SRID 4326). Dato sensible; solo en respuestas al autor o a personal autorizado. No se registran en logs.
+      required: [latitude, longitude]
+      additionalProperties: false
+      properties:
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+    MunicipalityRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    RegisterIncidentRequest:
+      type: object
+      description: |
+        PROPUESTA: se rechazan los campos no declarados (400), de modo que el cliente no pueda enviar
+        autor, estado, `territorialStatus` ni publicación.
+      required: [municipalityId, categoryId, description, location, locationConfirmed]
+      additionalProperties: false
+      properties:
+        municipalityId:
+          type: string
+          format: uuid
+          description: Municipio solicitado por el ciudadano. Es una solicitud, no un dato fiable; el servidor lo contrasta con el punto.
+        categoryId:
+          type: string
+          format: uuid
+          description: Categoría del catálogo global, que debe estar habilitada en el municipio (OPEN-016).
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          pattern: '\S'
+          description: Texto libre, no público sin revisión (RN-PUB-006). Longitud máxima propuesta, sin aprobar.
+        location:
+          $ref: '#/components/schemas/Point'
+        locationConfirmed:
+          type: boolean
+          description: Confirmación expresa de la ubicación (RF-TER-008). Debe ser `true`; la geolocalización del dispositivo no equivale a confirmar.
+        municipalityCorrectionConfirmed:
+          type: boolean
+          default: false
+          description: |
+            PROPUESTA de contrato, no aprobada. Se envía tras un 409 `MUNICIPALITY_CORRECTION_REQUIRED`,
+            con `municipalityId` igual al propuesto. Este booleano por sí solo NO prueba que el ciudadano
+            haya aceptado una corrección concreta. El servidor siempre vuelve a comprobar el punto, el
+            municipio y su habilitación, y no confía en el booleano. La garantía del flujo de confirmación
+            se concretará antes de implementar; este contrato no define endpoints ni tokens para ello.
+    RegisteredIncident:
+      type: object
+      description: Vista privada del autor. No incluye identidad del autor ni datos internos.
+      required: [id, status, territorialStatus, municipality, categoryId, description, location, locationConfirmedAt, isPublished, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [REGISTERED]
+        territorialStatus:
+          type: string
+          enum: [DETERMINED]
+        municipality:
+          $ref: '#/components/schemas/MunicipalityRef'
+        categoryId:
+          type: string
+          format: uuid
+        description:
+          type: string
+        location:
+          $ref: '#/components/schemas/Point'
+        locationConfirmedAt:
+          type: string
+          format: date-time
+        isPublished:
+          type: boolean
+          enum: [false]
+        createdAt:
+          type: string
+          format: date-time
+    AssignIncidentRequest:
+      type: object
+      required: [assigneeUserId]
+      additionalProperties: false
+      properties:
+        assigneeUserId:
+          type: string
+          format: uuid
+          description: Identificador interno (`app_users.id`) del operario. El municipio, el gestor y los roles no se envían.
+    IncidentHistoryEvent:
+      type: object
+      description: Evento interno de `incident_events` creado por la operación. Información interna municipal (RN-PUB-002).
+      required: [id, eventType, actorUserId, occurredAt, fromStatus, toStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum: [INCIDENT_VALIDATED, INCIDENT_ASSIGNED]
+        actorUserId:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        fromStatus:
+          $ref: '#/components/schemas/IncidentStatus'
+        toStatus:
+          $ref: '#/components/schemas/IncidentStatus'
+    ValidationResult:
+      type: object
+      required: [incidentId, status, territorialStatus, isPublished, hasCurrentAssignment, historyEvent]
+      properties:
+        incidentId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [VALIDATED]
+        territorialStatus:
+          type: string
+          enum: [DETERMINED]
+        isPublished:
+          type: boolean
+          enum: [false]
+        hasCurrentAssignment:
+          type: boolean
+          enum: [false]
+        historyEvent:
+          $ref: '#/components/schemas/IncidentHistoryEvent'
+    Assignment:
+      type: object
+      required: [id, assigneeUserId, assignedByUserId, assignedAt, endedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        assigneeUserId:
+          type: string
+          format: uuid
+        assignedByUserId:
+          type: string
+          format: uuid
+        assignedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+          description: '`null` indica el responsable vigente.'
+    AssignmentResult:
+      type: object
+      required: [incidentId, status, assignment, historyEvent]
+      properties:
+        incidentId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ASSIGNED]
+        assignment:
+          $ref: '#/components/schemas/Assignment'
+        historyEvent:
+          $ref: '#/components/schemas/IncidentHistoryEvent'
+    ErrorResponse:
+      type: object
+      description: Estructura común de errores. Sin trazas, consultas, tokens, coordenadas ni datos personales.
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+          description: Código estable en inglés (valores propuestos, sin aprobar).
+        message:
+          type: string
+          description: Mensaje genérico para el usuario.
+        requestId:
+          type: string
+          format: uuid
+          description: Identificador para correlacionar con los registros del servidor.
+        details:
+          type: object
+          additionalProperties: true
+          description: Datos adicionales no sensibles, por ejemplo `proposedMunicipality`.
+  responses:
+    ValidationError:
+      description: Solicitud mal formada o con campos no válidos o no declarados. Código propuesto `VALIDATION_ERROR`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: VALIDATION_ERROR
+            message: La solicitud no es válida.
+            requestId: 5d0e9c1a-2b7f-4a63-8e14-7f3a6b2c9d13
+    Unauthorized:
+      description: Sin identidad verificada (token ausente, caducado o no válido). No se crea ni cambia nada. Código propuesto `UNAUTHENTICATED`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: UNAUTHENTICATED
+            message: Debe iniciar sesión.
+            requestId: 5d0e9c1a-2b7f-4a63-8e14-7f3a6b2c9d14
+    Forbidden:
+      description: |
+        Identidad válida pero sin permiso para esta operación (por ejemplo, cuenta inactiva, o usuario
+        que ya puede ver la incidencia pero no tiene el rol necesario). Código propuesto
+        `PERMISSION_DENIED`. Quien no tiene ámbito sobre la incidencia recibe 404, no 403.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: PERMISSION_DENIED
+            message: No tiene permiso para realizar esta operación.
+            requestId: 5d0e9c1a-2b7f-4a63-8e14-7f3a6b2c9d15
+    NotFound:
+      description: |
+        Incidencia inexistente o fuera del ámbito municipal del solicitante; ambos casos son
+        indistinguibles y no revelan datos. Código propuesto `INCIDENT_NOT_FOUND`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: INCIDENT_NOT_FOUND
+            message: Incidencia no encontrada.
+            requestId: 5d0e9c1a-2b7f-4a63-8e14-7f3a6b2c9d16
+    IncidentStateConflict:
+      description: |
+        PROPUESTA. La incidencia no admite la operación y no se escribe nada: ya estaba en el estado
+        resultante (validación o asignación repetida o simultánea), su estado actual no la permite
+        (OPEN-008) o su `territorial_status` es `PENDING`. Código propuesto `INCIDENT_STATE_NOT_ALLOWED`
+        (o `TERRITORIAL_STATUS_PENDING` cuando el solicitante ya puede ver el aviso, OPEN-005). Alternativa
+        pendiente de decisión para una validación repetida: respuesta 200 idempotente sin nuevo evento.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: INCIDENT_STATE_NOT_ALLOWED
+            message: La incidencia no admite esta operación en su estado actual.
+            requestId: 5d0e9c1a-2b7f-4a63-8e14-7f3a6b2c9d17
+```
+
+**Decisiones pendientes y propuestas que dependen de ellas** (ninguna se resuelve aquí; el PRD no se modifica):
+
+| Aspecto de la API | Depende de | Tratamiento en el contrato |
+|---|---|---|
+| Estados desde los que se valida y se asigna; si «En revisión» es obligatorio; reasignación | OPEN-008 | No se enumeran. 409 `INCIDENT_STATE_NOT_ALLOWED` genérico; la operación de asignar solo documenta el caso `VALIDATED → ASSIGNED` de US-003 |
+| Gestor frente a administrador municipal como validador o asignador | OPEN-006, OPEN-008 | Solo se exige rol de gestor; el resto no se decide |
+| Quién ve un aviso `PENDING` y con qué datos; distinción 403/404 | OPEN-005 | Fallo cerrado: 404 sin ámbito. `TERRITORIAL_STATUS_PENDING` solo si el solicitante ya puede ver el aviso |
+| Categoría requerida, habilitada por municipio, y escala de prioridad | OPEN-016 | `categoryId` obligatorio; error `CATEGORY_NOT_AVAILABLE` propuesto; sin prioridad ni subcategoría local |
+| Mensaje ante municipio no habilitado | SUP-001 | Solo se fija que no se registra; el texto es genérico |
+| Punto sin municipio claro (RF-TER-012, OPEN-001) | Fuera de US-001 | Solo `LOCATION_NOT_DETERMINED` sin registrar; no se define cómo se conserva |
+| «Operario disponible» | Sin identificador `OPEN-` en el PRD | No hay regla ni código de disponibilidad; el criterio `NoAvailableOperatorsKeepsIncidentPendingAssignment` se cumple al no asignar |
+| Propuestas técnicas no aprobadas | Aprobación humana | `Idempotency-Key`, `municipalityCorrectionConfirmed`, 409 para validación repetida (alternativa: 200 idempotente), rechazo de campos desconocidos, `maxLength: 2000`, nombres de códigos de error |
+
+Las notificaciones de cada evento (RF-NOT-005, RF-NOT-006), la publicación, la consulta de incidencias y el resto de operaciones no forman parte de este contrato.
+
+**Verificación del contrato:** la sintaxis YAML se ha comprobado con el analizador YAML de Ruby (3 operaciones, todas las referencias `$ref` resueltas). **No** se ha validado con un validador OpenAPI 3.1 (Spectral, Redocly, etc.): no hay ninguno instalado y no se ha instalado, por lo que la conformidad con el esquema OpenAPI no está comprobada.
+
 ---
 
 ## 5. Historias de Usuario
