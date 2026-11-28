@@ -501,10 +501,473 @@ Comprobaciones transversales previstas: ningún campo interno en respuestas a ci
 
 > Recomendamos usar mermaid para el modelo de datos, y utilizar todos los parámetros que permite la sintaxis para dar el máximo detalle, por ejemplo las claves primarias y foráneas.
 
+**Estado:** modelo **lógico**; sus diez decisiones técnicas (listadas al final de 3.2) están **aceptadas como dirección de diseño lógico**, pendientes de implementación y validación técnica. El modelo físico no es definitivo. No existe esquema Prisma, migración, script SQL ni base de datos, y ningún dato territorial está descargado, importado ni validado. Los requisitos funcionales son los del [PRD](docs/PRD.md), que prevalece; las cuestiones `OPEN-` siguen abiertas y el modelo no resuelve ninguna (véase 3.2, «Cuestiones abiertas que condicionan el modelo»).
+
+El diagrama muestra el **núcleo relacional** de US-001, US-002 y US-003: territorio y habilitación, identidad y roles municipales, categorías, incidencias, asignaciones, historial y auditoría. Las capacidades globales futuras (fotografías, duplicados, reapertura, notificaciones, IA) no se dibujan para mantener la legibilidad; sus relaciones principales y sus dependencias se describen en 3.2, «Extensiones futuras».
+
+```mermaid
+erDiagram
+    autonomous_communities ||--o{ provinces : "agrupa"
+    provinces ||--o{ municipalities : "contiene"
+    territorial_loads ||--o{ municipalities : "origen del catálogo"
+    territorial_loads ||--o{ municipality_boundaries : "origen de la geometría"
+    municipalities ||--o{ municipality_boundaries : "versiones de límite"
+    municipalities ||--o| municipality_enablements : "habilitación operativa"
+
+    app_users ||--o{ user_role_assignments : "tiene"
+    roles ||--o{ user_role_assignments : "se concede como"
+    municipalities |o--o{ user_role_assignments : "ámbito municipal"
+
+    categories ||--o{ municipal_categories : "se habilita en"
+    municipalities ||--o{ municipal_categories : "configura"
+    municipal_categories ||--o{ local_subcategories : "subcategorías locales"
+
+    app_users ||--o{ incidents : "autor"
+    municipalities |o--o{ incidents : "municipio validado, NULL si pendiente"
+    categories ||--o{ incidents : "clasifica"
+    local_subcategories |o--o{ incidents : "detalla"
+    municipality_boundaries |o--o{ incidents : "límite usado al validar"
+    incidents ||--|| incident_publications : "condición de publicación"
+    incidents ||--o{ incident_assignments : "historial de asignaciones"
+    app_users ||--o{ incident_assignments : "operario asignado"
+    app_users ||--o{ incident_assignments : "gestor que decide"
+    incidents ||--o{ incident_events : "historial"
+    app_users ||--o{ incident_events : "actor"
+    incident_assignments |o--o{ incident_events : "origina"
+    app_users |o--o{ audit_events : "actor"
+    municipalities |o--o{ audit_events : "ámbito"
+
+    territorial_loads {
+        uuid id PK
+        text source "INE, IGN_CNIG"
+        text source_version
+        integer source_srid "SRS de origen"
+        timestamptz loaded_at
+    }
+    autonomous_communities {
+        uuid id PK
+        char(2) ine_code UK
+        text name
+    }
+    provinces {
+        uuid id PK
+        char(2) ine_code UK
+        text name
+        uuid autonomous_community_id FK
+    }
+    municipalities {
+        uuid id PK
+        char(5) ine_code UK "identificador oficial, a verificar"
+        text name
+        uuid province_id FK
+        uuid source_load_id FK
+    }
+    municipality_boundaries {
+        uuid id PK
+        uuid municipality_id FK
+        uuid source_load_id FK
+        geometry(MultiPolygon) geom "SRID 4326"
+        boolean is_current
+    }
+    municipality_enablements {
+        uuid municipality_id PK, FK
+        boolean is_enabled
+        timestamptz changed_at
+        uuid changed_by_user_id FK
+    }
+    app_users {
+        uuid id PK
+        uuid auth_user_id UK "id en Supabase Auth"
+        text display_name
+        boolean is_active
+        timestamptz created_at
+    }
+    roles {
+        text code PK
+        text scope "PLATFORM o MUNICIPAL"
+    }
+    user_role_assignments {
+        uuid id PK
+        uuid user_id FK
+        text role_code FK
+        text scope FK
+        uuid municipality_id FK "NULL si es de plataforma"
+        timestamptz granted_at
+        timestamptz revoked_at
+    }
+    categories {
+        uuid id PK
+        text code UK
+        text name
+        boolean is_active
+    }
+    municipal_categories {
+        uuid municipality_id PK, FK
+        uuid category_id PK, FK
+        boolean is_enabled
+    }
+    local_subcategories {
+        uuid id PK
+        uuid municipality_id FK
+        uuid category_id FK
+        text name
+        boolean is_active
+    }
+    incidents {
+        uuid id PK
+        uuid reporter_user_id FK
+        uuid municipality_id FK "NULL si pendiente"
+        text territorial_status "DETERMINED o PENDING"
+        uuid category_id FK
+        uuid local_subcategory_id FK
+        text description
+        incident_status status
+        geometry(Point) location "SRID 4326"
+        timestamptz location_confirmed_at
+        uuid location_boundary_id FK "NULL si pendiente"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    incident_publications {
+        uuid incident_id PK, FK
+        boolean is_published
+        uuid decided_by_user_id FK
+        timestamptz decided_at
+    }
+    incident_assignments {
+        uuid id PK
+        uuid incident_id FK
+        uuid assignee_user_id FK
+        uuid assigned_by_user_id FK
+        timestamptz assigned_at
+        timestamptz ended_at "NULL si es la vigente"
+    }
+    incident_events {
+        uuid id PK
+        uuid incident_id FK
+        text event_type
+        uuid actor_user_id FK
+        timestamptz occurred_at
+        incident_status from_status
+        incident_status to_status
+        uuid assignment_id FK
+        text reason
+        visibility_level visibility
+        jsonb details
+    }
+    audit_events {
+        uuid id PK
+        timestamptz occurred_at
+        uuid actor_user_id FK
+        uuid municipality_id FK
+        text action
+        text target_type
+        uuid target_id
+        jsonb details
+    }
+```
+
+Notación: `PK` clave primaria, `FK` clave foránea, `UK` única. Algunas claves foráneas hacia `app_users` (`changed_by_user_id`, `decided_by_user_id`) y hacia `municipalities` no se dibujan como línea para no saturar el diagrama; constan como atributo `FK` y se describen en 3.2. Los tipos `incident_status` y `visibility_level` son enumerados nativos; `event_type` y `territorial_status` son `text` con `CHECK` (3.2). La validación territorial pendiente (`territorial_status`, `municipality_id` y `location_boundary_id` opcionales) es una decisión de diseño lógico aceptada, compatible con D03 y con SUP-003 confirmado para el diseño (3.2, «Validación territorial pendiente»).
+
+**Validación de la sintaxis:** no ha podido comprobarse con un intérprete de Mermaid (no hay ninguno instalado en el entorno y no se ha instalado). La revisión ha sido manual y estructural; conviene previsualizarlo en el renderizador de GitHub antes de darlo por válido.
+
 
 ### **3.2. Descripción de entidades principales:**
 
 > Recuerda incluir el máximo detalle de cada entidad, como el nombre y tipo de cada atributo, descripción breve si procede, claves primarias y foráneas, relaciones y tipo de relación, restricciones (unique, not null…), etc.
+
+**Estado:** modelo lógico con tipos PostgreSQL/PostGIS y decisiones de diseño aceptadas, pendientes de implementación y validación técnica; nada está creado ni verificado. Detalla las entidades de US-001, US-002 y US-003; el resto de la visión global se resume en «Extensiones futuras».
+
+#### Criterios de modelado
+
+- **Claves y tiempos:** `uuid` como clave primaria (`gen_random_uuid()`) y `timestamptz` para toda fecha; los códigos oficiales (INE) son claves únicas, no primarias, porque pueden cambiar. Nombres en inglés, `snake_case`.
+- **Qué impone la base de datos y qué el caso de uso.** La base garantiza lo **estructural**: claves, unicidad, no nulos, `CHECK` de una sola fila y un único responsable vigente por incidencia. Las reglas **entre tablas** que dependen de decisiones abiertas (operario con rol en el municipio de la incidencia, categoría habilitada en ese municipio, punto dentro del límite, coherencia estado–asignación, transiciones válidas) las comprueba el caso de uso dentro de la transacción y se cubren con pruebas de integración. No se proponen todavía claves foráneas compuestas ni *triggers* para ellas: el endurecimiento queda como opción cuando se cierren OPEN-008 y OPEN-010, porque una corrección territorial o un cambio de reglas los volvería rígidos.
+- **Las relaciones se persisten; la política de autorización no.** Se guardan quién tiene qué rol y en qué municipio (`user_role_assignments`). Qué puede hacer cada rol sobre cada operación (OPEN-008) es política del dominio en el backend, sin tabla de permisos.
+- **Nada se borra físicamente en el flujo normal.** Las claves foráneas son `ON DELETE RESTRICT`; la baja es lógica (`is_active`, `revoked_at`, `is_enabled`). La conservación y supresión de datos personales (RN-DAT-002, OPEN-018) se decide aparte.
+- **Historial de solo añadir.** `incident_events` y `audit_events` no se actualizan ni se borran (permisos de la aplicación y, si se acuerda, un *trigger* de bloqueo).
+- **Enumerados:** criterio propuesto: enumerado nativo solo para conjuntos cerrados y aprobados; `text` con `CHECK` para los que van a crecer. `incident_status` = `REGISTERED`, `IN_REVIEW`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS`, `RESOLVED`, `CLOSED` (los siete estados de RF-INC-001, sin otros) y `visibility_level` = `PUBLIC`, `AUTHOR_PRIVATE`, `INTERNAL` (RN-PUB-002) son enumerados nativos. `incident_events.event_type` (`INCIDENT_REGISTERED`, `INCIDENT_VALIDATED`, `INCIDENT_ASSIGNED`, solo los de las tres historias) y `incidents.territorial_status` son `text` con `CHECK`, porque cada capacidad aprobada añadirá valores. Añadir un valor a un enumerado nativo es posible pero solo hacia delante (no se puede quitar sin recrear el tipo) y obliga a una migración; por eso `incident_status`, el más expuesto a OPEN-002, es la única opción que conviene revisar si esa cuestión añadiera estados (alternativa: `text` con `CHECK`).
+
+#### Territorio y habilitación
+
+El modelo separa tres conceptos (RN-TER-002): **existencia oficial** (`municipalities`), **pertenencia geográfica** (`municipality_boundaries`, consultada con PostGIS) y **habilitación operativa** (`municipality_enablements`).
+
+**`territorial_loads`** — procedencia y versión de cada carga de datos territoriales (INE, IGN/CNIG). Entidad de apoyo del proceso de importación, que aún no está diseñado.
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `id` | `uuid` | PK | |
+| `source` | `text` | NOT NULL | Fuente de referencia (`INE`, `IGN_CNIG`) |
+| `source_version` | `text` | NOT NULL | Versión o fecha publicada por la fuente |
+| `source_srid` | `integer` | NULL | Sistema de referencia original, a confirmar con los datos reales |
+| `loaded_at` | `timestamptz` | NOT NULL, default `now()` | |
+
+Es solo un registro de procedencia. La **vigencia** de una geometría la marca únicamente `municipality_boundaries.is_current`; no se duplica en la carga (catálogo INE y límites IGN/CNIG son cargas distintas) y el proceso de activación está por diseñar.
+
+**`autonomous_communities`** y **`provinces`** — jerarquía de selección de RF-TER-005. `provinces.autonomous_community_id` → `autonomous_communities` (N:1, NOT NULL). Ambas con `ine_code char(2)` UNIQUE NOT NULL y `name text` NOT NULL.
+
+**`municipalities`** — catálogo de municipios con identificador oficial (RF-TER-001, RF-TER-002).
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `id` | `uuid` | PK | |
+| `ine_code` | `char(5)` | UNIQUE NOT NULL, `CHECK (ine_code ~ '^[0-9]{5}$')` | Identificador oficial propuesto (formato a verificar con INE e IGN/CNIG) |
+| `name` | `text` | NOT NULL | |
+| `province_id` | `uuid` | FK → `provinces`, NOT NULL | N:1 |
+| `source_load_id` | `uuid` | FK → `territorial_loads`, NOT NULL | Procedencia del catálogo |
+
+Índices: el de `ine_code` (UNIQUE), `province_id` y `lower(name)` para la búsqueda. Contiene **solo existencia oficial**: no dice nada de habilitación ni de geometría. Fusiones o segregaciones municipales que cambien códigos no están modeladas (HIP-004, RIE-006).
+
+**`municipality_boundaries`** — límites oficiales versionados.
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `id` | `uuid` | PK | |
+| `municipality_id` | `uuid` | FK → `municipalities`, NOT NULL | 1:N: un municipio tiene una versión vigente y las anteriores |
+| `source_load_id` | `uuid` | FK → `territorial_loads`, NOT NULL | |
+| `geom` | `geometry(MultiPolygon, 4326)` | NOT NULL, `CHECK (ST_IsValid(geom))` | `MULTIPOLYGON` para enclaves y territorios discontinuos |
+| `is_current` | `boolean` | NOT NULL, default `false` | |
+
+Índices: **GiST** sobre `geom`; índice único parcial `(municipality_id) WHERE is_current` (una sola vigente). La activación de una carga cambia `is_current` en una transacción. Una versión usada para validar un aviso **no se borra** (se referencia desde `incidents`).
+
+Consideraciones espaciales (propuesta): SRID 4326 porque coincide con GPS, Mapbox y GeoJSON. Las fuentes oficiales suelen usar ETRS89/REGCAN95: la reproyección y la diferencia con WGS84 deben verificarse con datos reales y no se dan por despreciables. La pertenencia es `ST_Covers(geom, punto)` (los puntos en el límite cuentan como dentro); los tres resultados de RF-TER-009/010 (dentro, claramente otro municipio, indeterminado) requieren un criterio de tolerancia que **no se fija aquí**. Las distancias de los duplicados (OPEN-017) pueden calcularse con `geography` o con un CRS proyectado: pendiente.
+
+**`municipality_enablements`** — habilitación operativa, dato propio de CityFix e independiente del catálogo y de la geometría (RN-TER-001, RF-TER-004).
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `municipality_id` | `uuid` | PK, FK → `municipalities` | Relación 1:0..1 |
+| `is_enabled` | `boolean` | NOT NULL | |
+| `changed_at` | `timestamptz` | NOT NULL | |
+| `changed_by_user_id` | `uuid` | FK → `app_users`, NOT NULL | Administrador global |
+
+Un municipio **sin fila** se considera no habilitado. Habilitar o deshabilitar lo modifica solo el administrador global y queda en `audit_events`. Una importación de catálogo o de geometrías **no toca** esta tabla. Qué ocurre con avisos y personal al deshabilitar es OPEN-010: el modelo solo guarda el estado actual, no un ciclo de vida.
+
+#### Identidad y roles municipales
+
+**`app_users`** — usuario interno de CityFix. Supabase Auth prueba *quién* es; esta tabla y la siguiente dicen *qué puede hacer y dónde*.
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `id` | `uuid` | PK | Identificador interno, el que usa el resto del modelo |
+| `auth_user_id` | `uuid` | UNIQUE NOT NULL | Identificador en Supabase Auth (`sub` del token). Sin clave foránea a su esquema, para no acoplar la base de datos al proveedor |
+| `display_name` | `text` | NULL | Nombre visible mínimo; es dato personal (RN-IDN-001) |
+| `is_active` | `boolean` | NOT NULL, default `true` | Baja lógica |
+| `created_at`, `updated_at` | `timestamptz` | NOT NULL | |
+
+No se copian contraseñas, sesiones, ni credenciales de autenticación. **El correo y el teléfono permanecen en Supabase Auth**: si el canal de correo (RF-NOT-003) exigiera guardarlo aquí, sería una decisión de privacidad aparte. La fila se crea en el primer acceso con un token verificado. Nunca es público: ninguna proyección pública ni ajena al autor lo enlaza con una incidencia (RN-PUB-001).
+
+**`roles`** — catálogo de roles funcionales (datos de referencia que formarían parte de las migraciones).
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `code` | `text` | PK | `GLOBAL_ADMIN`, `MUNICIPAL_ADMIN`, `MANAGER`, `OPERATOR` |
+| `scope` | `text` | NOT NULL, `CHECK` en (`PLATFORM`, `MUNICIPAL`) | `GLOBAL_ADMIN` es `PLATFORM`; el resto, `MUNICIPAL` |
+| | | UNIQUE (`code`, `scope`) | Destino de la clave foránea compuesta de abajo |
+
+El **ciudadano no se persiste como rol**: se propone que lo sea todo `app_users` activo (propuesta alternativa: rol de plataforma `CITIZEN`). Si el rol existiera, un operario seguiría pudiendo avisar como ciudadano con la misma cuenta.
+
+**`user_role_assignments`** — asociación usuario–rol–municipio (RN-ROL-001 a RN-ROL-004).
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `id` | `uuid` | PK | |
+| `user_id` | `uuid` | FK → `app_users`, NOT NULL | |
+| `role_code`, `scope` | `text` | FK compuesta (`role_code`, `scope`) → `roles` (`code`, `scope`), NOT NULL | `scope` duplica el del rol, pero la clave foránea impide que diverja |
+| `municipality_id` | `uuid` | FK → `municipalities`, NULL | `NULL` solo para alcance `PLATFORM` |
+| `granted_at` | `timestamptz` | NOT NULL, default `now()` | |
+| `revoked_at` | `timestamptz` | NULL | Baja lógica: el historial de asignaciones puede apuntar a usuarios cuyo rol ya no está vigente |
+
+Restricciones: `CHECK ((scope = 'PLATFORM') = (municipality_id IS NULL))`; `UNIQUE (user_id, role_code, municipality_id)` y un único parcial `(user_id, role_code) WHERE municipality_id IS NULL` (en PostgreSQL los `NULL` no colisionan en una unicidad normal). Volver a conceder un rol revocado limpia `revoked_at` y se audita.
+
+Índices: `(user_id) WHERE revoked_at IS NULL` (cada solicitud lee los ámbitos del usuario) y `(municipality_id, role_code) WHERE revoked_at IS NULL` (operarios y gestores de un municipio).
+
+Cómo cubre la autorización: un usuario con varios municipios tiene varias filas; con roles distintos por municipio, filas con `role_code` distinto; el administrador global tiene una fila `PLATFORM` sin municipio; el administrador municipal, una `MUNICIPAL_ADMIN` por municipio autorizado, sin facultades fuera de él. El backend lee estas filas en cada solicitud y no confía en el token ni en un «municipio actual» del cliente. Que una misma persona pueda ser gestor y administrador municipal a la vez lo **permite el modelo** (varias filas) pero **no lo decide** (OPEN-006).
+
+#### Categorías
+
+**`categories`** — catálogo global (RF-CAT-001, RN-CAT-001): `id uuid` PK; `code text` UNIQUE NOT NULL (estable); `name text` NOT NULL; `is_active boolean` NOT NULL default `true`; fechas. «Otros» es una fila más (RF-CAT-003). Desactivar una categoría **no la borra** ni cambia las incidencias ya clasificadas (RN-CAT-002). El contenido del catálogo es OPEN-016.
+
+**`municipal_categories`** — categorías habilitadas por municipio (RF-CAT-002): PK compuesta (`municipality_id`, `category_id`), ambas FK; `is_enabled boolean` NOT NULL. Las filas no se borran, se desactivan. Registrar exige que la categoría esté habilitada en el municipio del aviso (el caso de uso lo comprueba).
+
+**`local_subcategories`** — subcategorías locales: `id uuid` PK; FK compuesta (`municipality_id`, `category_id`) → `municipal_categories`; `name text` NOT NULL; `is_active boolean`; UNIQUE (`municipality_id`, `category_id`, `name`). Estructura mínima: su contenido y uso en la clasificación son OPEN-016.
+
+La clasificación vigente de una incidencia está en `incidents.category_id`; su **historial de reclasificaciones** se registra en `incident_events` (RF-CAT-004) cuando exista esa capacidad.
+
+#### Incidencias
+
+**`incidents`** — aviso registrado por un ciudadano.
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `id` | `uuid` | PK | |
+| `reporter_user_id` | `uuid` | FK → `app_users`, NOT NULL, `RESTRICT` | Autor; privado salvo para él y el personal autorizado |
+| `municipality_id` | `uuid` | FK → `municipalities`, NULL | **Municipio validado** (el confirmado por el ciudadano tras la validación); nunca lo decide el cliente. `NULL` solo si `territorial_status = 'PENDING'` |
+| `territorial_status` | `text` | NOT NULL, default `'DETERMINED'`, `CHECK` en (`DETERMINED`, `PENDING`) | Condición territorial, **independiente de `status`**. Solo los dos valores que describe el PRD (municipio determinado; pendiente de validación territorial, RF-TER-012). «No tramitable por ubicación» (RF-TER-016) se añadirá cuando OPEN-002 fije su representación |
+| `category_id` | `uuid` | FK → `categories`, NOT NULL | |
+| `local_subcategory_id` | `uuid` | FK → `local_subcategories`, NULL | |
+| `description` | `text` | NOT NULL, `CHECK (length(btrim(description)) > 0)` | La longitud máxima la fija el contrato de la API. Texto libre: no es público sin revisión (RN-PUB-006) |
+| `status` | `incident_status` | NOT NULL, default `'REGISTERED'` | Estado operativo; solo los siete aprobados |
+| `location` | `geometry(Point, 4326)` | NOT NULL, `CHECK (ST_IsValid(location))` | **Ubicación confirmada**. Dato sensible (RNF-PRI-002) |
+| `location_confirmed_at` | `timestamptz` | NOT NULL | Fecha de la confirmación expresa (RF-TER-008); ni GPS ni EXIF la sustituyen (RN-TER-005) |
+| `location_boundary_id` | `uuid` | FK → `municipality_boundaries`, NULL | Versión del límite con la que se validó el punto; una nueva carga no reinterpreta en silencio el aviso (RN-TER-006). `NULL` solo si `PENDING` |
+| `created_at`, `updated_at` | `timestamptz` | NOT NULL, default `now()` | |
+| | | `CHECK ((territorial_status = 'DETERMINED') = (municipality_id IS NOT NULL) AND (municipality_id IS NULL) = (location_boundary_id IS NULL))` | Municipio y límite van juntos y dependen de la condición territorial |
+
+Índices: GiST sobre `location` (mapas y proximidad); `(municipality_id, status, created_at DESC)` (listados del gestor, siempre filtrados por municipios autorizados); `(reporter_user_id, created_at DESC)` (avisos propios); `(created_at) WHERE territorial_status = 'PENDING'` (cola de validación territorial); `category_id` cuando haya filtros.
+
+Separación de conceptos: `location` es el **punto confirmado**; `municipality_id` es el **municipio validado** (resultado de comprobar `location` contra `municipality_boundaries` con PostGIS desde el backend); la **habilitación** se consulta en `municipality_enablements` al registrar y **no se copia** en la incidencia. El código postal es ayuda de localización (RN-TER-004) y no se persiste.
+
+**Validación territorial pendiente (alternativa A, aceptada como diseño lógico).** D03 y RF-TER-012 permiten conservar un aviso cuyo municipio no puede determinarse con certeza, y RN-TER-007 impide su asignación municipal y su publicación mientras tanto. Se representa en la misma incidencia con `territorial_status = 'PENDING'`, `municipality_id` y `location_boundary_id` nulos y el `status` operativo sin cambios, conforme a SUP-003 (condición distinta de los siete estados), confirmado para el diseño; la confirmación no resuelve OPEN-002. Se mantiene un solo expediente, un solo historial y un solo identificador (RN-TER-008 exige preservar la información original). Efectos de diseño, que **no** deciden OPEN-001 ni OPEN-005:
+- *Un aviso `PENDING` no puede validarse, asignarse ni publicarse* (RN-TER-007). Garantías documentadas: (1) validar y asignar exigen un gestor con rol en el municipio de la incidencia, y un municipio nulo no coincide con ninguno; (2) las escrituras condicionales de estado incluyen `AND territorial_status = 'DETERMINED'` y la asignación y la publicación comprueban esa condición con la fila bloqueada, de modo que los casos de uso los rechazan con independencia del rol, incluido el administrador global; (3) la base de datos solo impone la coherencia entre `territorial_status`, municipio y límite (`CHECK`): la prohibición de asignar y publicar es regla del caso de uso, con *trigger* como endurecimiento opcional, y se cubre con pruebas negativas. Cómo sale un aviso de `PENDING` lo decide la resolución territorial (RF-TER-013), no el esquema.
+- *Fallo cerrado por construcción:* un aviso sin municipio no coincide con ningún ámbito municipal, así que ningún listado, validación o asignación filtrados por municipios autorizados lo alcanza. Quién puede verlo y con qué datos (el autor, el administrador global que resuelve según RF-TER-013, otros) es OPEN-005 y lo decide la política de autorización, no el esquema.
+- *D01:* la base de datos **no** liga la incidencia a la habilitación (se consulta al registrar y no se copia), por lo que no contradice RN-TER-003. Qué ocurre cuando el aviso pendiente acaba en un municipio no habilitado es OPEN-001 y no se modela.
+- *Pendientes, sin estructura:* el municipio y el punto originales declarados por el ciudadano (RN-TER-008) y el historial de la corrección irán en `incident_events` y, si hiciera falta una columna, se añade (cambio aditivo); y la regla de categoría cuando aún no hay municipio (la habilitación municipal solo puede comprobarse al determinarlo).
+- *Alternativa B descartada* (tabla de recepción separada): mantendría `NOT NULL` y las consultas operativas intactas, pero duplica autor, categoría, descripción y ubicación; obliga a «promover» el aviso a incidencia (cambio de identificador, historial partido en dos tablas, fotografías y notificaciones apuntando a dos entidades); y fija ya que un aviso que acaba «no tramitable» nunca llegó a ser incidencia, lo que adelanta OPEN-002.
+
+**Cambios de estado con escritura condicional:** `UPDATE incidents SET status = :to … WHERE id = :id AND status = ANY(:allowed) AND territorial_status = 'DETERMINED'`; si afecta a 0 filas, otra solicitud ya lo cambió o el estado no lo permite y no se escribe nada más. Así una validación repetida o simultánea no duplica la decisión (US-002). Los estados previos admitidos y la matriz de transiciones son OPEN-008: la tabla **no** los codifica. **Consistencia concurrente:** toda operación que cambie estado, municipio o asignación de una incidencia lo hace en una transacción que bloquea su fila (la propia escritura condicional o `SELECT … FOR UPDATE`), y las comprobaciones de las que depende la decisión (rol del gestor y del operario vigente en el municipio, habilitación) se leen con `FOR SHARE` en esa transacción para que una revocación simultánea no las deje obsoletas.
+
+**`incident_publications`** — condición de publicación, independiente del estado (RN-INC-002, RN-PUB-004).
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `incident_id` | `uuid` | PK, FK → `incidents`, `RESTRICT` | Relación 1:1; la fila se crea con la incidencia |
+| `is_published` | `boolean` | NOT NULL, default `false` | |
+| `decided_by_user_id` | `uuid` | FK → `app_users`, NULL | Gestor que decidió |
+| `decided_at` | `timestamptz` | NULL | |
+| | | `CHECK (NOT is_published OR (decided_by_user_id IS NOT NULL AND decided_at IS NOT NULL))` | No se publica sin decisión de un gestor (RN-PUB-003) |
+
+Índice parcial `(incident_id) WHERE is_published` para la consulta pública. Validar o asignar **no escriben aquí**, y publicar no toca `incidents.status`. Pendiente de decisión y **no modelado**: el texto público revisado (RN-PUB-006), las coordenadas publicables (OPEN-007), la retirada de una publicación y la visibilidad de rechazadas o desvinculadas (OPEN-009). No se publica mientras haya validación territorial (RN-TER-007): al estar la publicación en otra tabla, la base de datos no puede imponerlo con un `CHECK`; es regla del caso de uso (endurecimiento opcional: *trigger*). Una fila ausente equivale a no publicada: la consulta pública usa unión interna, por lo que un olvido al crear la fila no publica nada. Alternativa más simple: un booleano en `incidents`; se separa para que la decisión y su autor no engorden esa tabla y la proyección pública sea una unión explícita.
+
+**`incident_assignments`** — historial de asignaciones y responsable vigente (US-003, RN-INC-008).
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `id` | `uuid` | PK | |
+| `incident_id` | `uuid` | FK → `incidents`, NOT NULL, `RESTRICT` | N:1 |
+| `assignee_user_id` | `uuid` | FK → `app_users`, NOT NULL | Operario asignado |
+| `assigned_by_user_id` | `uuid` | FK → `app_users`, NOT NULL | Gestor que decidió |
+| `assigned_at` | `timestamptz` | NOT NULL, default `now()` | |
+| `ended_at` | `timestamptz` | NULL, `CHECK (ended_at IS NULL OR ended_at >= assigned_at)` | `NULL` = responsable vigente |
+
+Índices: **único parcial `(incident_id) WHERE ended_at IS NULL`** (como mucho un responsable vigente; una asignación simultánea falla en la base de datos); `(assignee_user_id) WHERE ended_at IS NULL` (trabajos de un operario); `(incident_id, assigned_at)`.
+
+Evaluación de alternativas: guardar `assigned_operator_id` en `incidents` duplicaría el dato y perdería el historial; un puntero `current_assignment_id` crea una referencia circular. Se propone **derivar el responsable actual de la fila vigente**: nada se copia en `incidents`. Una **reasignación** cierra la fila vigente (`UPDATE … SET ended_at = now() WHERE id = :vigente AND ended_at IS NULL`, comprobando que afecta a una fila) y crea otra en la misma transacción, con la fila de la incidencia bloqueada: como el estado puede no cambiar en una reasignación, la escritura condicional sobre `status` no la protege y son ese cierre condicional y el índice único parcial los que impiden dos responsables vigentes por solicitudes simultáneas; las filas anteriores conservan su operario, gestor y fechas (RN-INC-008). El operario debe tener un `user_role_assignments` `OPERATOR` no revocado en el municipio de la incidencia (US-003, criterio 3): lo comprueba el caso de uso. Una clave foránea compuesta lo impondría en la base de datos, pero bloquearía las correcciones territoriales (OPEN-001, OPEN-010) mientras existan asignaciones, por lo que queda como endurecimiento opcional. No hay columnas de disponibilidad de operarios: «disponible» no está definido. El gestor puede ser un rol distinto de `MANAGER` según OPEN-006, por lo que tampoco se fija por clave. `assigned_by_user_id` y `assigned_at` coinciden por construcción con `actor_user_id` y `occurred_at` del evento (misma transacción y mismo `now()`): es una duplicación aceptada, para que la asignación sea autosuficiente y el evento inmutable. Qué ocurre con las asignaciones vigentes de un operario cuya asignación de rol se revoca no está definido: el modelo lo permite (`revoked_at` no borra nada) y la política es una decisión funcional pendiente. La ejecución y las actuaciones del operario (RF-INC-004, RF-INC-007) no están modeladas aquí.
+
+**`incident_events`** — historial cronológico de cambios, decisiones y actuaciones (RF-INC-008, RN-INC-008).
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `id` | `uuid` | PK | |
+| `incident_id` | `uuid` | FK → `incidents`, NOT NULL, `RESTRICT` | N:1 |
+| `event_type` | `text` | NOT NULL, `CHECK` en (`INCIDENT_REGISTERED`, `INCIDENT_VALIDATED`, `INCIDENT_ASSIGNED`) | Se amplía con cada capacidad aprobada (cambio de restricción, no de tipo) |
+| `actor_user_id` | `uuid` | FK → `app_users`, NOT NULL | Persona que actúa; la IA nunca figura como actor de una acción oficial (RN-IA-002) |
+| `occurred_at` | `timestamptz` | NOT NULL, default `now()` | |
+| `from_status`, `to_status` | `incident_status` | NULL | Solo en eventos que cambian el estado; `from_status` es `NULL` en el registro |
+| `assignment_id` | `uuid` | FK → `incident_assignments`, NULL | Referencia a la asignación en lugar de copiar operario y gestor |
+| `reason` | `text` | NULL | Motivo; será obligatorio en el rechazo (RN-INC-004), que no se modela (OPEN-002) |
+| `visibility` | `visibility_level` | NOT NULL, default `'INTERNAL'` | Por defecto, lo más restrictivo; qué eventos son públicos es OPEN-009 |
+| `details` | `jsonb` | NULL | Datos propios de cada tipo de evento que no sean relaciones; sin datos personales ni coordenadas |
+
+Índice `(incident_id, occurred_at)`. Solo se añaden filas. La visibilidad se aplica en la consulta (proyección pública, del autor o interna) para evitar fugas (RIE-005).
+
+**Coherencia entre estado, asignación y auditoría.** Cada acción de las historias es **una sola transacción** que escribe: el cambio condicional de `incidents.status`, la fila de `incident_assignments` si procede y el evento de `incident_events` que referencia a ambos. `incident_events` **es** el registro de auditoría de las acciones sobre una incidencia: no se duplica en `audit_events` (propuesta). No se restringe con unicidad que exista un único `INCIDENT_VALIDATED` por incidencia, porque devoluciones o reaperturas (OPEN-008) podrían exigir validar de nuevo; la repetición se evita con la escritura condicional. «Incidencia en `ASSIGNED` ⇒ exactamente una asignación vigente» es un invariante del dominio para US-003; su extensión a `IN_PROGRESS`, `RESOLVED`, `CLOSED` y a las devoluciones depende de OPEN-008 y no se codifica.
+
+#### Auditoría de plataforma
+
+**`audit_events`** — acciones que no pertenecen al historial de una incidencia: habilitación municipal, concesión y revocación de roles, cargas y activaciones territoriales y, más adelante, configuración de IA y correcciones territoriales.
+
+| Columna | Tipo | Restricciones | Notas |
+|---|---|---|---|
+| `id` | `uuid` | PK | |
+| `occurred_at` | `timestamptz` | NOT NULL, default `now()` | |
+| `actor_user_id` | `uuid` | FK → `app_users`, NULL | `NULL` para procesos del sistema (por ejemplo, una importación) |
+| `municipality_id` | `uuid` | FK → `municipalities`, NULL | Ámbito; `NULL` si es de plataforma. Permite que un administrador municipal consulte solo lo suyo |
+| `action` | `text` | NOT NULL | |
+| `target_type`, `target_id` | `text`, `uuid` | NOT NULL | Entidad afectada |
+| `details` | `jsonb` | NULL | Sin credenciales, datos personales ni coordenadas |
+
+Solo se añaden filas; índices `(municipality_id, occurred_at)` y `(target_type, target_id)`. Conservación proporcionada: OPEN-018.
+
+#### Cómo se reflejan las tres historias
+
+| Historia | Lee | Escribe (una transacción) |
+|---|---|---|
+| **US-001** | `municipality_enablements.is_enabled`; `municipal_categories.is_enabled`; `municipality_boundaries` vigente (PostGIS `ST_Covers`) | `incidents` (`REGISTERED`, `DETERMINED`, ubicación confirmada, límite usado); `incident_publications` (`is_published = false`); `incident_events` (`INCIDENT_REGISTERED`) |
+| **US-002** | `user_role_assignments` del gestor en el municipio de la incidencia | `incidents.status` → `VALIDATED` con escritura condicional (solo `DETERMINED`); `incident_events` (`INCIDENT_VALIDATED`, con autor y fecha). No toca publicación ni asignaciones |
+| **US-003** | `user_role_assignments` del gestor y del operario en ese municipio; estado `VALIDATED` | `incidents.status` → `ASSIGNED` (condicional, solo `DETERMINED`); `incident_assignments` (nueva fila vigente); `incident_events` (`INCIDENT_ASSIGNED`, con `assignment_id`) |
+
+Un gestor sin rol en el municipio de la incidencia obtiene el mismo resultado que si no existiera, porque toda consulta se filtra por los municipios autorizados (US-002 y US-003, criterio 2).
+
+#### Qué depende de OPEN-008 en US-002 y US-003
+
+| Condición | Situación | Dónde se refleja |
+|---|---|---|
+| Solo un gestor autorizado en el municipio de la incidencia valida y asigna; el operario debe estar autorizado en ese mismo municipio; la comprobación es del servidor | **Aprobado** (RF-INC-003, RF-INC-015, RN-ROL-003, RN-ROL-004, RN-INC-009, RNF-SEG-002) | `user_role_assignments`; el caso de uso |
+| Validar no publica ni asigna; asignar conserva trazabilidad y reasignaciones; sin operarios, la incidencia sigue validada y pendiente; la falta de personal no rechaza | **Aprobado** (RN-INC-002, RN-PUB-003, RN-PUB-004, RN-INC-008, RN-INC-011, RN-INC-012) | `incident_publications` no se toca; `incident_assignments`; sin restricción nueva |
+| Validar deja la incidencia en «Validada» y asignar en «Asignada» | Intención de las historias, sobre estados **aprobados**; la transición formal no está en el PRD | `incidents.status`; escritura condicional |
+| Escritura condicional, una sola decisión por validación repetida o simultánea, un único responsable vigente, bloqueo de la fila | **Regla técnica propuesta** | Índice único parcial, `UPDATE … WHERE`, transacción única |
+| Desde qué estados se valida y se asigna; si «En revisión» es obligatorio; si el administrador municipal puede ejercer de gestor; reasignación en cursos posteriores; qué estados exigen responsable vigente | **Pendiente** (OPEN-008, OPEN-006) | Se pasan como parámetro (`:allowed`) y no se codifican en tablas ni `CHECK` |
+
+El modelo admite cualquier resultado de OPEN-008: las transiciones y la matriz de permisos viven en el dominio y se aplican con `status = ANY(:allowed)`, los roles están en datos y las asignaciones no dependen del estado. Si OPEN-002 añadiera estados, solo `incident_status` requeriría migración.
+
+#### Extensiones futuras (no detalladas)
+
+Forman parte de la visión global. Se señalan las relaciones principales y lo que impide modelarlas con más detalle; no se crean tablas especulativas para reglas abiertas.
+
+| Capacidad | Relaciones principales propuestas | Depende de |
+|---|---|---|
+| Fotografías y moderación | `incident_photos` (N:1 con `incidents`; original con clave de almacenamiento privada) y versión publicable 1:0..1 por fotografía, con aprobación individual y autor de la decisión; las decisiones de moderación quedan en `incident_events` | Técnica de anonimización (PRD 16.4), conservación (OPEN-018), texto público (RN-PUB-006) |
+| Duplicados y vínculos | `incident_links` entre incidencia principal y vinculada, con autor, motivo y fecha de vínculo y de desvinculación (reversible); no fusiona avisos | OPEN-003, OPEN-012, OPEN-017 |
+| Solicitudes de reapertura y desvinculación | Solicitudes N:1 con `incidents`, con autor, motivo estructurado, explicación y decisión motivada del gestor | OPEN-002, OPEN-003 (cómputo de los 30 días y catálogo de motivos sin definir) |
+| Notificaciones y preferencias | `notifications` por destinatario con referencia al evento; `notification_preferences` por usuario y canal; envíos externos registrados con reintentos | Catálogo de eventos por rol (especificación posterior), proveedores push y correo |
+| IA opcional | Configuración de proveedor y modelo (credencial cifrada, nunca en claro), habilitación por municipio, presupuesto único compartido, registros de consumo por municipio y funcionalidad, y propuestas con decisión humana y resultado aplicado. Sin claves foráneas de IA hacia el flujo oficial: no puede ser requisito de ninguna transición | OPEN-014, OPEN-015, mecanismo de contabilización (PRD 16.4) |
+| Departamentos y equipos | Sin estructura propuesta | RF-DSH-005 sin decisiones de detalle |
+| Prioridad | Sin columna propuesta | OPEN-016 |
+| Avisos con municipio no determinado | Propuesta A: misma incidencia con `territorial_status = 'PENDING'` y municipio y límite nulos (véase `incidents`); US-001 solo registra con municipio validado y no cambia | OPEN-001, OPEN-002, OPEN-005, RF-TER-012, SUP-003 |
+
+#### Cuestiones abiertas que condicionan el modelo
+
+Este modelo **no resuelve** ninguna; las deja abiertas y señala dónde se notarían.
+
+| Cuestión | Efecto en el modelo |
+|---|---|
+| OPEN-001, OPEN-002, OPEN-005 | El modelo solo permite **conservar** un aviso pendiente (`territorial_status`). Siguen abiertos: su tratamiento si acaba en un municipio no habilitado, la representación del rechazo y de «no tramitable por ubicación» (otro valor de `territorial_status`, un estado o una condición) y quién ve el aviso pendiente. `incident_status` mantiene solo los siete estados |
+| Sin identificador `OPEN-` en el PRD | Se señalan para decisión: política ante la revocación de un rol `OPERATOR` con asignaciones vigentes; regla de categoría para un aviso sin municipio; datos originales declarados por el ciudadano en una corrección territorial (RN-TER-008) |
+| OPEN-008 | Transiciones y permisos: no hay tabla de transiciones ni de permisos |
+| OPEN-009, OPEN-007 | Qué eventos y datos son públicos: `visibility` toma por defecto `INTERNAL`; sin proyección pública de coordenadas |
+| OPEN-010 | Qué ocurre al deshabilitar un municipio: solo se guarda el estado actual |
+| OPEN-006 | Separación administrador/gestor: el modelo admite varios roles por municipio sin pronunciarse |
+| OPEN-016 | Contenido de categorías, subcategorías y escala de prioridad |
+| OPEN-003, OPEN-012, OPEN-017 | Duplicados y reapertura de vinculadas |
+| OPEN-018 | Plazos de conservación y supresión, que afectan a `reporter_user_id`, `display_name`, fotografías y auditoría |
+
+#### Compatibilidad técnica y riesgos
+
+- **PostgreSQL/PostGIS:** requiere la extensión `postgis`, `geometry(MultiPolygon, 4326)`, `geometry(Point, 4326)`, índices GiST, índices únicos parciales y `CHECK`. Todo se escribe como SQL revisado en las migraciones; su soporte en el alojamiento elegido está por verificar (apartado 2.4).
+- **Prisma y PostGIS (riesgo abierto; ninguna opción está elegida ni verificada):**
+  - *Alternativa prioritaria a evaluar:* el soporte geoespacial de Prisma ORM 8, que según la documentación indicada por el responsable del producto ofrece la extensión oficial `@prisma/orm-extension-postgis` para geometrías y consultas espaciales. No se ha verificado en este repositorio ni se ha instalado nada.
+  - *Alternativa de reserva:* columnas `Unsupported("geometry(...)")` y SQL parametrizado en un único adaptador de persistencia (apartado 2.1), para cualquier operación que la extensión no soporte. Con ella, según la documentación anterior de Prisma, un modelo con un campo `Unsupported` obligatorio no admite crear ni actualizar con el cliente y `incidents.location` lo es; las altas y transiciones de `incidents` irían entonces por SQL directo, o la geometría pasaría a una tabla 1:1.
+  - *A verificar antes de cerrar el modelo físico, con una prueba de concepto:* versiones de Prisma y de la extensión; columnas `geometry(MultiPolygon, 4326)` y `geometry(Point, 4326)` en el esquema; migraciones (extensión `postgis`, índices GiST, índices únicos parciales y `CHECK`, que Prisma puede no expresar y causar deriva entre esquema y base de datos); operaciones usadas (`ST_Covers`, inserción de puntos, proximidad); y compatibilidad real con el alojamiento de la base de datos.
+- **Arquitectura NestJS y Clean Architecture:** las tablas siguen la frontera de los módulos propuestos (Territorio, Identidad y autorización, Categorías, Incidencias, Asignaciones, Auditoría). Un módulo no lee las tablas de otro: Incidencias pide a Territorio la validación de pertenencia por su API pública. El dominio no depende de Prisma ni de PostGIS.
+- **Aislamiento municipal:** toda tabla con ámbito (`incidents`, `incident_events`, `incident_assignments`, `audit_events`) se resuelve por `municipality_id` de la incidencia o directo y se filtra por los municipios del usuario en la propia consulta; con `municipality_id` nulo (aviso pendiente) ningún ámbito municipal coincide, de modo que olvidar el filtro es el riesgo a cubrir con pruebas negativas. No se propone *row level security* ahora, en línea con 2.1.
+- **Privacidad:** coordenadas, descripción y autor son datos sensibles o personales; no van a registros ni a ejemplos reales. Las proyecciones pública, del autor e interna se definen en la API y no coinciden con las tablas.
+- **Sin IA:** ninguna tabla del núcleo referencia a IA; con ella desactivada, el flujo funciona igual.
+- **Sin verificar:** no se ha creado ni ejecutado ningún SQL, no hay esquema ni datos y la calidad de INE e IGN/CNIG (HIP-004) no está validada.
+
+#### Decisiones de modelado aceptadas (diseño lógico)
+
+Aceptadas como dirección de diseño lógico, pendientes de implementación y validación técnica. No resuelven ninguna cuestión `OPEN-` del PRD.
+
+1. `uuid` como clave primaria y códigos INE como claves únicas.
+2. SRID 4326 con `MULTIPOLYGON` y GiST, y versión de límite referenciada por la incidencia.
+3. Habilitación en tabla propia (`municipality_enablements`) frente a una columna en `municipalities`.
+4. Ciudadano implícito (no persistido como rol) y roles con `scope` y `revoked_at`.
+5. Responsable vigente derivado de la fila abierta de `incident_assignments`, sin copia en `incidents`.
+6. `incident_events` como auditoría de las acciones sobre incidencias y `audit_events` solo para el resto.
+7. Publicación en tabla propia (`incident_publications`) frente a una columna en `incidents`.
+8. Reglas entre tablas comprobadas por el caso de uso, con bloqueo de la fila de la incidencia y lecturas `FOR SHARE` de los roles, sin claves compuestas ni *triggers* por ahora.
+9. Enumerados nativos solo para estado y visibilidad (conjuntos cerrados y aprobados); `text` con `CHECK` para el tipo de evento y la condición territorial.
+10. Validación territorial pendiente en la propia incidencia (alternativa A): `territorial_status` independiente del estado, con municipio y límite opcionales, con SUP-003 confirmado para el diseño; no decide OPEN-001, OPEN-002 ni OPEN-005.
 
 ---
 
