@@ -15,6 +15,8 @@
 
 ### **0.1. Tu nombre completo:**
 
+Francisco José Reyes peralta
+
 ### **0.2. Nombre del proyecto:**
 
 CityFix
@@ -25,20 +27,16 @@ CityFix es una plataforma, actualmente en fase de definición, para comunicar y 
 
 ### **0.4. URL del proyecto:**
 
-> Puede ser pública o privada, en cuyo caso deberás compartir los accesos de manera segura. Puedes enviarlos a [alvaro@lidr.co](mailto:alvaro@lidr.co) usando algún servicio como [onetimesecret](https://onetimesecret.com/).
+Todavía no hay ninguna aplicación desplegada ni URL funcional del proyecto. La URL se indicará cuando exista un despliegue.
 
 ### 0.5. URL o archivo comprimido del repositorio
 
 https://github.com/frankfullstack/AI4Devs-finalproject
 
-> Puedes tenerlo alojado en público o en privado, en cuyo caso deberás compartir los accesos de manera segura. Puedes enviarlos a [alvaro@lidr.co](mailto:alvaro@lidr.co) usando algún servicio como [onetimesecret](https://onetimesecret.com/). También puedes compartir por correo un archivo zip con el contenido
-
 
 ---
 
 ## 1. Descripción general del producto
-
-> Describe en detalle los siguientes aspectos del producto:
 
 ### **1.1. Objetivo:**
 
@@ -68,18 +66,16 @@ Las cuestiones pendientes de decidir figuran en la sección 16 del PRD.
 
 ### **1.3. Diseño y experiencia de usuario:**
 
-> Proporciona imágenes y/o videotutorial mostrando la experiencia del usuario desde que aterriza en la aplicación, pasando por todas las funcionalidades principales.
+El diseño visual y las interfaces se desarrollarán posteriormente. Todavía no existen capturas ni vídeos funcionales. La experiencia prevista se describe a nivel funcional en el [PRD](docs/PRD.md) y en las historias US-001, US-002 y US-003 de la [sección 5](#5-historias-de-usuario). Las evidencias visuales se incorporarán cuando existan prototipos o funcionalidades.
 
 ### **1.4. Instrucciones de instalación:**
-> Documenta de manera precisa las instrucciones para instalar y poner en marcha el proyecto en local (librerías, backend, frontend, servidor, base de datos, migraciones y semillas de datos, etc.)
+El proyecto está en fase documental y todavía no es ejecutable. Flutter, Next.js, NestJS y PostgreSQL/PostGIS no están inicializados; el trabajo previo de preparación técnica (SETUP-001 a SETUP-005) está documentado, como referencias provisionales de backlog, en la [sección 6](#6-tickets-de-trabajo). Las instrucciones de instalación reales se incorporarán cuando los proyectos estén inicializados y verificados.
 
 ---
 
 ## 2. Arquitectura del Sistema
 
 ### **2.1. Diagrama de arquitectura:**
-> Usa el formato que consideres más adecuado para representar los componentes principales de la aplicación y las tecnologías utilizadas. Explica si sigue algún patrón predefinido, justifica por qué se ha elegido esta arquitectura, y destaca los beneficios principales que aportan al proyecto y justifican su uso, así como sacrificios o déficits que implica.
-
 **Estado:** propuesta de arquitectura pendiente de revisión. Nada está implementado, inicializado ni verificado: ningún proyecto, servicio, integración ni dato territorial existe todavía.
 
 | Categoría | Contenido | Fuente |
@@ -141,7 +137,7 @@ Línea continua: comunicación habitual. Línea discontinua: opcional, asíncron
 **Patrón: monolito modular con arquitectura hexagonal pragmática (propuesta; RES-004 lo prefiere).**
 
 - **Por qué un monolito modular.** Una sola persona desarrolla de forma incremental; un único despliegue, una única base de datos y transacciones locales bastan para el volumen previsible (sin objetivos cuantitativos, OPEN-019) y cuestan menos (RNF-COS-001). Los cambios de estado, el historial y las notificaciones de US-002 y US-003 se confirman en una sola transacción, algo que con servicios separados exigiría coordinación distribuida. Los módulos mantienen fronteras claras por si una parte debiera separarse más adelante; ningún requisito lo exige hoy, por lo que no se proponen microservicios, colas externas, CQRS ni *event sourcing*.
-- **Hexagonal sin exceso.** El dominio y los casos de uso no dependen de NestJS, Prisma ni proveedores. Solo se crean puertos donde hay variabilidad o aislamiento real: persistencia (la implementa Prisma más SQL espacial), almacenamiento de archivos, verificación de identidad, canales de notificación y proveedores de IA (hay al menos dos). No se abstrae lo que no varía.
+- **Hexagonal sin exceso.** El dominio y los casos de uso no dependen de NestJS, Prisma ni proveedores. Solo se crean puertos donde hay variabilidad o aislamiento real: persistencia (su mecanismo con Prisma y PostGIS está por decidir, véase riesgos), almacenamiento de archivos, verificación de identidad, canales de notificación y proveedores de IA (hay al menos dos). No se abstrae lo que no varía.
 - **Qué centraliza el backend.** Autorización, pertenencia territorial, habilitación municipal, ciclo de vida y transiciones, historial y auditoría, visibilidad pública/privada/interna, protección de fotografías, notificaciones y toda la IA con sus credenciales y presupuesto. Los clientes presentan y recogen datos; no deciden.
 - **Cómo se evita duplicar reglas entre Flutter y Next.js.** Flutter (Dart) y Next.js (TypeScript) no pueden compartir código de dominio, así que no lo tienen: el contrato OpenAPI del backend es la única referencia y los clientes lo consumen (la generación de clientes es una opción a decidir). Las validaciones de los clientes son de experiencia de usuario (campos obligatorios, mensajes) y nunca sustituyen a las del servidor. Para no copiar la matriz de transiciones y permisos (OPEN-008), se propone que el backend indique en cada respuesta qué acciones permite al usuario sobre esa incidencia, y que la interfaz solo muestre o no los botones.
 - **Aislamiento por ámbito municipal.** Supabase Auth solo prueba *quién* es el usuario. *Qué puede hacer* y *en qué municipios* se lee de la base de datos de CityFix en cada solicitud, y no de datos del token ni de un «municipio actual» enviado por el cliente (un usuario puede tener roles distintos en varios municipios, RN-ROL-001 a RN-ROL-004). El municipio de un recurso se resuelve en el servidor. Los listados se filtran por el conjunto de municipios autorizados en la propia consulta, y un recurso fuera de ámbito se comporta como inexistente. Las proyecciones pública, privada e interna son distintas para evitar filtraciones (RIE-005). El mismo control aplica a imágenes, exportaciones, notificaciones y tiempo real.
@@ -171,13 +167,13 @@ Cada uno de estos flujos queda a la espera de OPEN-008 (transiciones y permisos)
 - Las fronteras entre módulos dependen de disciplina y, cuando exista código, de comprobaciones automáticas de dependencias; no las impone el despliegue.
 - Tres aplicaciones y dos lenguajes (Dart y TypeScript) para una persona, y un contrato API que mantener.
 - Dependencia de un proveedor para identidad y archivos (Supabase) y de otro para mapas (Mapbox).
-- Prisma no resuelve por sí solo las operaciones espaciales (véase riesgos).
+- La integración de Prisma con PostGIS no está verificada y su mecanismo está por decidir (véase riesgos).
 
 **Riesgos técnicos relevantes sin resolver (propuestos para revisión).**
 
 | Riesgo | Mitigación propuesta | Pendiente |
 |---|---|---|
-| **Prisma y PostGIS.** Prisma no modela de forma nativa los tipos geométricos ni las funciones espaciales. | Prisma para lo relacional; geometrías declaradas como tipo no soportado y consultas espaciales (pertenencia, proximidad) como SQL directo encapsulado en un único adaptador, con migraciones de SQL revisadas a mano. Se reevalúa si resulta incómodo; el alcance espacial es pequeño. | Verificar en el momento de implementar qué admite la versión de Prisma elegida, y el soporte de PostGIS en el alojamiento de la base de datos. |
+| **Prisma y PostGIS.** El soporte de Prisma para tipos geométricos y consultas espaciales no está verificado en este proyecto. | Ninguna estrategia está aprobada. **Opción prioritaria a evaluar:** el soporte geoespacial de Prisma ORM 8 mediante `@prisma/orm-extension-postgis`, sujeto a comprobación real. **Alternativa de reserva:** columnas `Unsupported` con SQL parametrizado encapsulado en adaptadores de persistencia. En ambos casos las migraciones que Prisma no exprese se escriben como SQL revisado a mano, y el dominio y los casos de uso no dependen de Prisma ni de PostGIS. | La elección definitiva depende de la prueba de concepto de TICKET-DB-001 (sección 6): tipos geométricos, `ST_Covers`, inserción de puntos, migraciones, índices GiST, restricciones y compatibilidad con el alojamiento de la base de datos. Detalle en 3.2. |
 | **Calidad y sistemas de referencia de INE e IGN/CNIG** (HIP-004, RIE-006); enclaves, territorios discontinuos y puntos junto a los límites. | Geometría completa del municipio (multipolígono), no centroides ni cajas envolventes; tres resultados posibles (dentro, claramente otro, indeterminado); conservar fuente y fecha de cada carga. | Diseño de importación y actualización; licencias de los datos; comparación de sistemas de referencia con el GPS y Mapbox; validar con casos reales. |
 | **Mapbox no es la autoridad territorial.** | Mapbox solo ayuda a ubicar. Los límites que se muestran proceden de la geometría oficial servida por el backend (RF-TER-011), no de las del mapa base. | Condiciones de uso y coste de la geocodificación; si se pueden conservar resultados de búsqueda; control del token en cliente. |
 | **Fallos de autorización multimunicipio** (RIE-002) y **fugas de campos internos** (RIE-005). | Autorización en cada caso de uso, consultas filtradas por ámbito, proyecciones separadas y pruebas negativas por municipio y rol. | OPEN-008 y OPEN-005 (avisos sin municipio validado). No se propone *row level security* ahora: el backend es el único acceso a datos y añadirlo sería complejidad; se puede reconsiderar. |
@@ -185,12 +181,10 @@ Cada uno de estos flujos queda a la espera de OPEN-008 (transiciones y permisos)
 | **Envíos de notificaciones y trabajos en segundo plano** (push, correo, IA) sin añadir infraestructura. | Registrar el evento en la misma transacción y enviarlo después, con reintentos sobre una tabla de PostgreSQL. | Si esto basta cuando haya volumen; decidir entonces una cola. |
 | **Fotografías.** Anonimizar y retirar EXIF consume CPU y debe ser trazable. | Original privado; versión publicable generada al aprobarla (RN-FOT-002, RN-FOT-003); URLs firmadas de corta duración emitidas tras autorizar. | Técnica de anonimización (aplazada, PRD 16.4) y plazos de conservación (OPEN-018). |
 | **Presupuesto y privacidad de IA** (RIE-003). | Todo uso de IA pasa por un único punto que comprueba habilitación del municipio, presupuesto, minimización y tiempo de espera. | Mecanismo de contabilización y límites técnicos (aplazado); OPEN-014 y OPEN-015. |
-| **Duplicidad de peticiones desde móvil** con red inestable. | Clave de idempotencia al crear avisos. | Definir al diseñar la API. |
+| **Duplicidad de peticiones desde móvil** con red inestable. | Propuesta, sin aprobar: clave de idempotencia al crear avisos (`Idempotency-Key`, sección 4). No hay garantía de idempotencia hasta que se diseñe, apruebe e implemente un mecanismo persistente. | Decidir si entra en TICKET-BE-001 o se planifica aparte (sección 6). |
 | **Dependencia de Supabase.** | Identidad y archivos tras puertos propios; el modelo de usuarios y roles es de CityFix. | Plan, límites y alojamiento de la base de datos (apartado 2.4). |
 
 ### **2.2. Descripción de componentes principales:**
-
-> Describe los componentes más importantes, incluyendo la tecnología utilizada
 
 Los componentes y sus límites son una propuesta; ninguno existe todavía.
 
@@ -231,7 +225,7 @@ Tecnología: NestJS y TypeScript, API REST (contrato OpenAPI) y Socket.IO. Es el
 
 **Cómo se organizan:**
 
-- **Dominio, casos de uso y adaptadores.** El dominio contiene reglas puras (transiciones, elegibilidad de asignación, reglas de visibilidad); los casos de uso (registrar, validar, asignar…) coordinan autorización, dominio y puertos y fijan la transacción; los adaptadores implementan HTTP, Socket.IO, Prisma y SQL espacial, Supabase, proveedores de IA y canales de notificación (el backend no usa Mapbox). Las dependencias apuntan hacia el dominio; los tipos de Prisma o de los proveedores no entran en él.
+- **Dominio, casos de uso y adaptadores.** El dominio contiene reglas puras (transiciones, elegibilidad de asignación, reglas de visibilidad); los casos de uso (registrar, validar, asignar…) coordinan autorización, dominio y puertos y fijan la transacción; los adaptadores implementan HTTP, Socket.IO, la persistencia (Prisma y, si hace falta, SQL espacial; mecanismo por decidir), Supabase, proveedores de IA y canales de notificación (el backend no usa Mapbox). Las dependencias apuntan hacia el dominio; los tipos de Prisma o de los proveedores no entran en él.
 - **Autorización obligatoria en servidor.** Todo caso de uso, consulta, imagen, notificación y suscripción en tiempo real exige identidad (salvo la consulta pública) y una decisión de la política de autorización.
 - **Pertenencia territorial.** El caso de uso de registro valida el punto confirmado con el módulo Territorio; el municipio de una incidencia ya registrada es el que consta en el servidor, nunca el que envía el cliente. Asignar exige que gestor y operario tengan permisos en ese mismo municipio (RN-INC-009).
 - **Auditoría.** Cada cambio de estado, decisión, asignación o moderación queda en el historial con autor, fecha y motivo cuando se exige, escrito en la misma transacción que el cambio. Los registros se añaden y no se editan. El historial distingue lo público de lo interno (RF-PUB-002; criterios en OPEN-009).
@@ -264,8 +258,6 @@ Las consultas de proximidad (duplicados) y de pertenencia usan funciones espacia
 | **Anthropic API y OpenRouter** (opcionales) | Propuestas de clasificación, prioridad, duplicados, resúmenes y borradores (RF-IA-001). | Solo desde el backend, con credenciales centrales cifradas y no expuestas (RNF-IA-001), un presupuesto global compartido y datos minimizados. Si no están disponibles o el presupuesto se agota, la tramitación convencional sigue (RN-IA-001, RN-IA-003, RN-IA-011). |
 
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
-
-> Representa la estructura del proyecto y explica brevemente el propósito de las carpetas principales, así como si obedece a algún patrón o arquitectura específica.
 
 **Estado:** propuesta pendiente de revisión. Solo la estructura de «Hoy» existe en el repositorio; la de «Propuesta» no está creada y no se inicializa ningún proyecto en esta fase.
 
@@ -316,7 +308,7 @@ apps/api/src/
 │       ├── infrastructure/
 │       │   ├── http/          adaptador de entrada: controladores, DTO de validación, guardas
 │       │   ├── realtime/      adaptador de entrada: pasarela Socket.IO (si aplica)
-│       │   └── persistence/   adaptador de salida: repositorios con Prisma y SQL espacial
+│       │   └── persistence/   adaptador de salida: repositorios (mecanismo Prisma/PostGIS por decidir)
 │       └── incidents.module.ts   composición e inyección de dependencias; API pública del módulo
 ├── shared/                    núcleo mínimo común: errores, configuración, tipos transversales
 ├── main.ts
@@ -356,8 +348,6 @@ Una única aplicación: la navegación y las pantallas visibles dependen de los 
 
 ### **2.4. Infraestructura y despliegue**
 
-> Detalla la infraestructura del proyecto, incluyendo un diagrama en el formato que creas conveniente, y explica el proceso de despliegue que se sigue
-
 **Estado:** propuesta conceptual. No existe infraestructura, despliegue, dominio, cuenta contratada ni *pipeline*. Nada de lo siguiente se ha ejecutado.
 
 ```mermaid
@@ -391,7 +381,7 @@ La vista complementa a 2.1: muestra dónde se ejecuta cada pieza y no repite las
 #### Desarrollo local (previsto)
 
 - **Aplicaciones:** Flutter en emulador o dispositivo, Next.js y NestJS en modo desarrollo, cada una con su configuración propia.
-- **Base de datos:** PostgreSQL con la extensión PostGIS en local (contenedor o instalación; por decidir). Las migraciones se gestionan con Prisma; lo que Prisma no modela (extensión PostGIS, columnas geométricas, índices espaciales) se escribe como SQL revisado a mano dentro de las migraciones. Qué admite la versión elegida de Prisma está por verificar.
+- **Base de datos:** PostgreSQL con la extensión PostGIS en local (contenedor o instalación; por decidir). Las migraciones se proponen con Prisma (preferencia, sin verificar). La extensión PostGIS, las columnas geométricas, los índices espaciales y las restricciones que el mecanismo elegido no exprese se escribirían como SQL revisado a mano dentro de las migraciones. El mecanismo Prisma/PostGIS está por decidir: el soporte geoespacial de Prisma ORM 8 (`@prisma/orm-extension-postgis`) es la opción prioritaria a evaluar y `Unsupported` con SQL parametrizado en adaptadores, la alternativa de reserva; la prueba de concepto de TICKET-DB-001 decidirá y debe comprobar tipos geométricos, `ST_Covers`, inserción de puntos, migraciones, índices GiST, restricciones y compatibilidad con el alojamiento. Qué admite la versión elegida de Prisma está por verificar.
 - **Supabase:** se puede usar una instancia local de pruebas o un proyecto de desarrollo separado, nunca el de datos reales.
 - **Configuración:** variables de entorno por aplicación, con archivos de ejemplo que contengan solo marcadores (`<API_KEY>`) y los reales fuera de Git (`.gitignore`). El token de Mapbox de los clientes es público y restringido; los secretos nunca van en los clientes.
 - **Datos:** de desarrollo y pruebas sintéticos o anonimizados; sin fotografías, coordenadas ni personas reales (reglas del repositorio).
@@ -425,8 +415,6 @@ Las condiciones de uso de las fuentes están por verificar.
 - **Integración y entrega continuas:** no se ha definido ni existe ninguna; se decidirá cuando haya código.
 
 ### **2.5. Seguridad**
-
-> Enumera y describe las prácticas de seguridad principales que se han implementado en el proyecto, añadiendo ejemplos si procede
 
 **Estado:** todos los controles de este apartado están **diseñados (propuestos)**; ninguno está implementado y no ha habido auditoría de seguridad. Derivan de RNF-SEG-001, RNF-SEG-002, RNF-PRI-001, RNF-PRI-002, RNF-IA-001 y las reglas del repositorio. No constituyen una validación jurídica de protección de datos (RES-006).
 
@@ -471,8 +459,6 @@ Las condiciones de uso de las fuentes están por verificar.
 
 ### **2.6. Tests**
 
-> Describe brevemente algunos de los tests realizados
-
 **Estado:** estrategia **propuesta**. No existe código ni pruebas, no se ha ejecutado ninguna y no hay resultados. Las herramientas concretas se decidirán al inicializar cada proyecto. Los datos de prueba son sintéticos (geometrías inventadas, incluidos un enclave y un territorio discontinuo; usuarios y fotografías ficticios).
 
 | Nivel | Qué cubre | Notas |
@@ -498,8 +484,6 @@ Comprobaciones transversales previstas: ningún campo interno en respuestas a ci
 ## 3. Modelo de Datos
 
 ### **3.1. Diagrama del modelo de datos:**
-
-> Recomendamos usar mermaid para el modelo de datos, y utilizar todos los parámetros que permite la sintaxis para dar el máximo detalle, por ejemplo las claves primarias y foráneas.
 
 **Estado:** modelo **lógico**; sus diez decisiones técnicas (listadas al final de 3.2) están **aceptadas como dirección de diseño lógico**, pendientes de implementación y validación técnica. El modelo físico no es definitivo. No existe esquema Prisma, migración, script SQL ni base de datos, y ningún dato territorial está descargado, importado ni validado. Los requisitos funcionales son los del [PRD](docs/PRD.md), que prevalece; las cuestiones `OPEN-` siguen abiertas y el modelo no resuelve ninguna (véase 3.2, «Cuestiones abiertas que condicionan el modelo»).
 
@@ -673,8 +657,6 @@ Notación: `PK` clave primaria, `FK` clave foránea, `UK` única. Algunas claves
 
 
 ### **3.2. Descripción de entidades principales:**
-
-> Recuerda incluir el máximo detalle de cada entidad, como el nombre y tipo de cada atributo, descripción breve si procede, claves primarias y foráneas, relaciones y tipo de relación, restricciones (unique, not null…), etc.
 
 **Estado:** modelo lógico con tipos PostgreSQL/PostGIS y decisiones de diseño aceptadas, pendientes de implementación y validación técnica; nada está creado ni verificado. Detalla las entidades de US-001, US-002 y US-003; el resto de la visión global se resume en «Extensiones futuras».
 
@@ -973,8 +955,6 @@ Aceptadas como dirección de diseño lógico, pendientes de implementación y va
 
 ## 4. Especificación de la API
 
-> Si tu backend se comunica a través de API, describe los endpoints principales (máximo 3) en formato OpenAPI. Opcionalmente puedes añadir un ejemplo de petición y de respuesta para mayor claridad
-
 **Estado:** contrato **propuesto** pendiente de revisión. No existe ningún endpoint, controlador ni servidor; nada está implementado ni verificado. Cubre exactamente tres operaciones, una por historia representativa (sección 5), y no es la API completa de CityFix.
 
 | Categoría | Contenido | Fuente |
@@ -1034,11 +1014,16 @@ paths:
           in: header
           required: false
           description: |
-            PROPUESTA técnica (no es un requisito funcional aprobado). Identificador único generado
-            por el cliente para evitar avisos duplicados por reintentos de red. Con la misma clave
-            y el mismo cuerpo, el servidor devuelve el resultado original sin crear otra incidencia;
-            con la misma clave y otro cuerpo responde 409 `IDEMPOTENCY_KEY_REUSED`.
-            Ámbito, caducidad y almacenamiento de la clave sin definir.
+            PROPUESTA técnica OPCIONAL, pendiente de aprobación; no es un requisito funcional aprobado
+            ni una capacidad implementada. Hoy NO existe garantía de idempotencia: repetir una
+            petición puede crear otra incidencia.
+            Si se adopta, el comportamiento objetivo de este contrato sería: con la misma clave y el
+            mismo cuerpo, devolver el resultado original sin crear otra incidencia; con la misma clave
+            y otro cuerpo, responder 409 `IDEMPOTENCY_KEY_REUSED`. Exigiría un mecanismo persistente
+            y probado (clave asociada a la identidad autenticada, atomicidad, tratamiento de
+            concurrencia, persistencia del resultado, caducidad y reutilización) y decidir cómo se
+            trata la corrección municipal, que cambia el cuerpo. Ámbito, caducidad y almacenamiento
+            sin definir; el modelo lógico no contiene almacenamiento para ello.
           schema:
             type: string
             format: uuid
@@ -1102,7 +1087,8 @@ paths:
           description: |
             No se registra nada. Códigos propuestos: `MUNICIPALITY_CORRECTION_REQUIRED` (el punto
             pertenece claramente a otro municipio habilitado; `details.proposedMunicipality`) e
-            `IDEMPOTENCY_KEY_REUSED`.
+            `IDEMPOTENCY_KEY_REUSED`, este último solo si se aprueba la idempotencia propuesta (sin
+            garantía mientras no exista).
           content:
             application/json:
               schema:
@@ -1561,7 +1547,7 @@ components:
 | Mensaje ante municipio no habilitado | SUP-001 | Solo se fija que no se registra; el texto es genérico |
 | Punto sin municipio claro (RF-TER-012, OPEN-001) | Fuera de US-001 | Solo `LOCATION_NOT_DETERMINED` sin registrar; no se define cómo se conserva |
 | «Operario disponible» | Sin identificador `OPEN-` en el PRD | No hay regla ni código de disponibilidad; el criterio `NoAvailableOperatorsKeepsIncidentPendingAssignment` se cumple al no asignar |
-| Propuestas técnicas no aprobadas | Aprobación humana | `Idempotency-Key`, `municipalityCorrectionConfirmed`, 409 para validación repetida (alternativa: 200 idempotente), rechazo de campos desconocidos, `maxLength: 2000`, nombres de códigos de error |
+| Propuestas técnicas no aprobadas | Aprobación humana | `Idempotency-Key` (opcional; sin garantía de idempotencia hasta que se diseñe e implemente), `municipalityCorrectionConfirmed`, 409 para validación repetida (alternativa: 200 idempotente), rechazo de campos desconocidos, `maxLength: 2000`, nombres de códigos de error |
 
 Las notificaciones de cada evento (RF-NOT-005, RF-NOT-006), la publicación, la consulta de incidencias y el resto de operaciones no forman parte de este contrato.
 
@@ -1570,8 +1556,6 @@ Las notificaciones de cada evento (RF-NOT-005, RF-NOT-006), la publicación, la 
 ---
 
 ## 5. Historias de Usuario
-
-> Documenta 3 de las historias de usuario principales utilizadas durante el desarrollo, teniendo en cuenta las buenas prácticas de producto al respecto.
 
 Las tres historias son **representativas** y **atómicas**, y forman un único flujo: US-001 deja un aviso *Registrada*, US-002 lo deja *Validada* y US-003 lo deja *Asignada*. No agotan el producto ni lo reducen a un MVP: la ejecución de la intervención, la propuesta de resolución, el cierre, la publicación, los duplicados, la reapertura y el resto de capacidades del [PRD](docs/PRD.md) siguen en el alcance global y se detallarán en historias posteriores.
 
@@ -1669,8 +1653,6 @@ Las dependencias entre historias son intencionadas: forman una cadena secuencial
 ---
 
 ## 6. Tickets de Trabajo
-
-> Documenta 3 de los tickets de trabajo principales del desarrollo, uno de backend, uno de frontend, y uno de bases de datos. Da todo el detalle requerido para desarrollar la tarea de inicio a fin teniendo en cuenta las buenas prácticas al respecto. 
 
 **Estado:** propuesta pendiente de revisión. Los tickets describen trabajo **futuro** y ninguno está implementado ni verificado: no existen las aplicaciones, la base de datos ni el contrato aprobado. `TICKET-FE-001`, `TICKET-BE-001` y `TICKET-DB-001` son identificadores propuestos de este documento, no incidencias creadas en ninguna herramienta. Los `SETUP-00x` son referencias **provisionales** de backlog que se confirmarán al organizar las épicas. Los tres tickets son representativos de US-001 (sección 5) y no agotan el producto; **por sí solos no completan US-001**, que requiere además la consulta privada del aviso y las dependencias indicadas más abajo. Fuentes: [PRD](docs/PRD.md) (prevalece), arquitectura (sección 2), modelo lógico (sección 3) y contrato OpenAPI propuesto (sección 4); las tres últimas son propuestas, no decisiones cerradas. Las cuestiones `OPEN-` siguen abiertas y ningún ticket las resuelve.
 
@@ -1844,8 +1826,6 @@ Orden sugerido: SETUP → (DB-001 ∥ BE-001 con dobles ∥ FE-001 con simulaci�
 ---
 
 ## 7. Pull Requests
-
-> Documenta 3 de las Pull Requests realizadas durante la ejecución del proyecto
 
 **Pull Request 1**
 
