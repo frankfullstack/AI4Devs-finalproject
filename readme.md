@@ -1827,9 +1827,35 @@ Orden sugerido: SETUP → (DB-001 ∥ BE-001 con dobles ∥ FE-001 con simulaci�
 
 ## 7. Pull Requests
 
+Las tres Pull Requests siguientes están fusionadas en el repositorio y son **documentales**: ninguna implementa funcionalidad. Se han elegido, de las diez fusionadas (#1 a #10), por aportar evidencias distintas de la Entrega 1: producto, arquitectura y tickets. Datos verificados en las páginas públicas de GitHub y contrastados con los commits de fusión del repositorio local. No se han consultado comentarios de revisión ni resultados de comprobaciones automáticas de las PR.
+
 **Pull Request 1**
+
+- **Título y número:** «docs: define CityFix product requirements and functional scope» (#2).
+- **Enlace:** https://github.com/frankfullstack/AI4Devs-finalproject/pull/2
+- **Ramas:** `docs/product-requirements` → `feature/entrega-1-fr`. **Estado:** fusionada el 28/11/2026.
+- **Objetivo:** establecer el [PRD](docs/PRD.md) como base funcional de CityFix, con sus cuestiones abiertas.
+- **Principales cambios:** crea `docs/PRD.md`; registra los primeros prompts en `prompts.md`; actualiza las secciones 1.1 y 1.2 de `readme.md` y la terminología de `PROJECT_CONTEXT.md` y `.claude/rules/security.md`; añade `.mcp.json`. Un commit, 6 ficheros.
+- **Relación con la Entrega 1:** sección 1 (descripción general) y PRD, de los que dependen las secciones 2 a 6.
+- **Revisión:** la revisión adversarial previa del PRD consta como prompt en `prompts.md` (sección 1); no se ha verificado ninguna revisión dentro de la propia PR.
 
 **Pull Request 2**
 
+- **Título y número:** «docs: define CityFix system architecture» (#5).
+- **Enlace:** https://github.com/frankfullstack/AI4Devs-finalproject/pull/5
+- **Ramas:** `docs/system-architecture` → `feature/entrega-1-fr`. **Estado:** fusionada el 28/11/2026.
+- **Objetivo:** documentar la arquitectura propuesta del sistema.
+- **Principales cambios:** añade a `readme.md` los apartados 2.1 a 2.6 (diagrama, componentes, estructura de ficheros, infraestructura y despliegue, seguridad y estrategia de pruebas). Un commit, un fichero, 392 líneas añadidas.
+- **Relación con la Entrega 1:** sección 2. Es una propuesta pendiente de revisión: no existe ningún componente implementado ni pruebas ejecutadas.
+- **Revisión:** no hay evidencia verificada de revisión específica de esta PR.
+
 **Pull Request 3**
+
+- **Título y número:** «docs: define representative implementation tickets» (#9).
+- **Enlace:** https://github.com/frankfullstack/AI4Devs-finalproject/pull/9
+- **Ramas:** `docs/work-tickets` → `feature/entrega-1-fr`. **Estado:** fusionada el 28/11/2026.
+- **Objetivo:** definir los tickets técnicos representativos de US-001.
+- **Principales cambios:** completa la sección 6 de `readme.md` con TICKET-FE-001, TICKET-BE-001 y TICKET-DB-001, las referencias provisionales SETUP-001 a SETUP-005 y la tabla de dependencias y orden de ejecución. Un commit, un fichero, 166 líneas añadidas y 3 eliminadas.
+- **Relación con la Entrega 1:** sección 6, apoyada en las secciones 2 a 5. Describe trabajo futuro; nada está implementado.
+- **Revisión:** no hay evidencia verificada de revisión específica de esta PR.
 

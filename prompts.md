@@ -1,6 +1,28 @@
-> Detalla en esta sección los prompts principales utilizados durante la creación del proyecto, que justifiquen el uso de asistentes de código en todas las fases del ciclo de vida del desarrollo. Esperamos un máximo de 3 por sección, principalmente los de creación inicial o  los de corrección o adición de funcionalidades que consideres más relevantes.
-Puedes añadir adicionalmente la conversación completa como link o archivo adjunto si así lo consideras
+Este archivo conserva los prompts principales utilizados durante la elaboración documental de CityFix, transcritos tal como se enviaron y como máximo tres por apartado. No recoge necesariamente todas las conversaciones. Un prompt es la instrucción enviada, no una prueba de que su resultado sea correcto: el estado real de cada artefacto figura en `readme.md` y en `docs/PRD.md`.
 
+## Metodología y uso de IA
+
+**Herramienta y configuración** (declaradas por el autor): La herramienta de IA utilizada para ejecutar las tareas documentadas sobre el repositorio fue Claude Code, modelo Claude Sonnet 5.5, nivel de razonamiento Medium effort.
+
+- Claude Code se utilizó como asistente para elaborar, revisar y corregir la documentación del proyecto. Los prompts principales están transcritos en este archivo.
+- El contexto del repositorio se proporcionó mediante `AGENTS.md`, `CLAUDE.md`, las reglas de `.claude/rules/` y la documentación de requisitos (`PROJECT_CONTEXT.md` y `docs/PRD.md`).
+- **Subagentes y skills:** consta la ejecución real de un subagente de revisión adversarial (`adversarial-reviewer`) sobre el borrador del PRD y de un subagente de lectura web (`web-fetch`) para consultar documentación y páginas públicas de GitHub. No consta la ejecución de ninguna skill.
+- Las decisiones D01–D20, el refinamiento de las historias y la aprobación de las propuestas técnicas estuvieron sujetos a supervisión humana.
+- Los commits, push, Pull Requests y merges fueron realizados manualmente por el autor.
+- No se han implementado todavía aplicaciones ni se han ejecutado pruebas funcionales.
+
+**Cobertura del ciclo de vida**
+
+| Fase | Estado | Detalle |
+|---|---|---|
+| Análisis | Realizado con asistencia de IA | Discovery y PRD |
+| Diseño | Realizado con asistencia de IA | Arquitectura, modelo de datos y contrato API (propuestas documentadas) |
+| Implementación | Planificada | Claude Code se utilizará para asistir en la implementación de los tickets documentados |
+| Pruebas | Planificadas | Claude Code se utilizará para generar y revisar pruebas cuando exista código |
+| Despliegue | No realizado | — |
+| Mantenimiento | No realizado | — |
+
+La implementación y las pruebas son trabajo futuro: ningún resultado de esas fases consta en este archivo.
 
 ## Índice
 
@@ -558,19 +580,11 @@ No afirmes haber ejecutado validadores que realmente no hayas utilizado.
 Detente después de actualizar los apartados 2.1 y 2.2 y espera mi revisión.
 ````
 
-**Prompt 2:**
-
-**Prompt 3:**
-
 ### **2.2. Descripción de componentes principales:**
 
 **Prompt 1:**
 
 *Véase el Prompt 1 de 2.1: un único prompt cubrió los apartados 2.1 y 2.2.*
-
-**Prompt 2:**
-
-**Prompt 3:**
 
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
 
@@ -964,19 +978,11 @@ Devuélveme:
 Detente después de aplicar los cambios. Espera mi revisión antes de continuar.
 ````
 
-**Prompt 2:**
-
-**Prompt 3:**
-
 ### **2.4. Infraestructura y despliegue**
 
 **Prompt 1:**
 
 *Véase el Prompt 1 de 2.3: un único prompt cubrió los apartados 2.3 a 2.6.*
-
-**Prompt 2:**
-
-**Prompt 3:**
 
 ### **2.5. Seguridad**
 
@@ -984,19 +990,11 @@ Detente después de aplicar los cambios. Espera mi revisión antes de continuar.
 
 *Véase el Prompt 1 de 2.3: un único prompt cubrió los apartados 2.3 a 2.6.*
 
-**Prompt 2:**
-
-**Prompt 3:**
-
 ### **2.6. Tests**
 
 **Prompt 1:**
 
 *Véase el Prompt 1 de 2.3: un único prompt cubrió los apartados 2.3 a 2.6.*
-
-**Prompt 2:**
-
-**Prompt 3:**
 
 ---
 
@@ -1564,8 +1562,6 @@ Además:
 Muestra el diff concreto, las comprobaciones y el estado Git. Detente después de aplicar los ajustes.
 ````
 
-**Prompt 3:**
-
 ---
 
 ### 5. Historias de Usuario
@@ -2128,16 +2124,355 @@ Detente después de aplicar los ajustes.
 
 **Prompt 1:**
 
+````text
+# CityFix — Tickets representativos y dependencias de inicialización
+
+Actúa como Senior Technical Lead y Product Engineer especializado en Spec-Driven Development, Clean Architecture, NestJS, Flutter y PostgreSQL/PostGIS.
+
+## Objetivo
+
+Completar o revisar exclusivamente la sección 6 de `readme.md` con tres tickets técnicos representativos de US-001 — Registrar una incidencia básica:
+
+- TICKET-FE-001 — Formulario y flujo de registro de incidencia en Flutter.
+- TICKET-BE-001 — Endpoint y caso de uso de registro en NestJS.
+- TICKET-DB-001 — Persistencia y validación territorial con PostgreSQL/PostGIS.
+
+Los tres tickets deben describir trabajo implementable, pero todavía no debe implementarse nada.
+
+Es imprescindible identificar las tareas previas de inicialización y configuración del proyecto, de las que dependen estos tickets.
+
+## 1. Fuentes
+
+Antes de editar:
+
+1. Inspecciona el repositorio, la rama y el estado Git.
+2. Lee AGENTS.md, CLAUDE.md y las reglas aplicables.
+3. Lee docs/PRD.md.
+4. Lee PROJECT_CONTEXT.md.
+5. Lee readme.md, especialmente las secciones 2, 3, 4, 5 y 6.
+
+El PRD aprobado es la fuente funcional de verdad.
+
+La arquitectura, el modelo lógico y OpenAPI son propuestas documentadas. No existe implementación de las aplicaciones.
+
+## 2. Dependencias de preparación técnica
+
+Los tickets funcionales requieren previamente ciertas capacidades técnicas.
+
+Utiliza estos identificadores como referencias provisionales de backlog, no como tickets ya creados:
+
+- SETUP-001 — Inicializar la estructura del monorepo y configuración compartida mínima.
+- SETUP-002 — Inicializar NestJS con TypeScript, monolito modular, Clean Architecture pragmática y puertos/adaptadores.
+- SETUP-003 — Inicializar Next.js con TypeScript, Tailwind CSS y shadcn/ui.
+- SETUP-004 — Inicializar Flutter y su estructura básica por funcionalidades.
+- SETUP-005 — Preparar PostgreSQL/PostGIS, Prisma y el entorno local de persistencia.
+
+No todos los SETUP son prerrequisitos de todos los tickets.
+
+Asocia únicamente las dependencias directas relevantes:
+
+- Flutter depende de SETUP-001 y SETUP-004.
+- NestJS depende de SETUP-001 y SETUP-002.
+- Base de datos depende de SETUP-001, cuando corresponda, y SETUP-005.
+- SETUP-003 es necesario para el dashboard de US-002/US-003, pero no debe bloquear US-001.
+
+Los identificadores SETUP se confirmarán cuando organicemos el backlog en épicas. No los presentes como incidencias de Jira ya existentes.
+
+## 3. Dependencias funcionales
+
+Distingue claramente las dependencias técnicas de las capacidades funcionales que deben existir para completar US-001:
+
+- Autenticación del ciudadano con Supabase Auth.
+- Identidad interna del usuario en CityFix.
+- Catálogo oficial de municipios.
+- Geometrías municipales utilizables por PostGIS.
+- Habilitación operativa del municipio.
+- Catálogo y habilitación municipal de categorías.
+- Contrato POST /incidents.
+
+El hecho de que una capacidad sea necesaria no significa que su implementación forme parte automáticamente del ticket funcional.
+
+Cuando una dependencia requiera trabajo propio, indícalo como trabajo previo o habilitador que deberá planificarse posteriormente.
+
+Para pruebas de desarrollo pueden utilizarse datos territoriales sintéticos y controlados. No confundas esas pruebas con tener preparada la importación oficial INE/IGN/CNIG para producción.
+
+## 4. Contenido obligatorio de los tres tickets
+
+Para cada ticket documenta:
+
+- ID y título.
+- Tipo: frontend, backend o base de datos.
+- Historia relacionada: US-001.
+- Objetivo y resultado verificable.
+- Alcance incluido.
+- Fuera de alcance.
+- Prerrequisitos de setup.
+- Dependencias funcionales.
+- Tareas técnicas ordenadas.
+- Criterios de aceptación Given/When/Then con nombres de escenarios en inglés.
+- Pruebas previstas.
+- Referencias al PRD, arquitectura, modelo de datos y OpenAPI.
+- Riesgos y cuestiones OPEN relevantes.
+- Definición de terminado, diferenciando trabajo verificable de dependencias todavía no satisfechas.
+
+No dupliques el PRD ni reproduzcas el contrato OpenAPI completo.
+
+## 5. Ticket frontend — TICKET-FE-001
+
+Implementación futura en Flutter.
+
+Incluye:
+
+- Formulario de categoría y descripción.
+- Selección territorial.
+- Ubicación por GPS, dirección o marcador.
+- Confirmación expresa de ubicación.
+- Consumo del contrato POST /incidents.
+- Gestión de sesión autenticada ya disponible.
+- Presentación de errores del backend.
+- Confirmación de corrección municipal.
+- Presentación del registro correcto y referencia a la incidencia creada.
+
+No incluyas:
+
+- Implementación del registro o login.
+- Fotografías.
+- Gestión de duplicados.
+- Reapertura.
+- Consulta pública.
+- Reglas oficiales de autorización o validación territorial dentro de Flutter.
+
+La app debe basarse en las respuestas del backend.
+
+## 6. Ticket backend — TICKET-BE-001
+
+Implementación futura en NestJS.
+
+Incluye:
+
+- Controlador de POST /incidents.
+- Validación del contrato de entrada.
+- Verificación de identidad autenticada.
+- Caso de uso de registro.
+- Comprobación de municipio habilitado.
+- Validación espacial mediante una interfaz del módulo territorial.
+- Validación de categoría habilitada.
+- Comprobación de confirmación expresa de ubicación.
+- Asociación del aviso al usuario autenticado.
+- Creación en estado REGISTERED y territorial_status DETERMINED.
+- Registro del evento inicial.
+- Respuesta privada sin publicación automática.
+- Gestión de errores del contrato propuesto.
+- Pruebas unitarias y de integración previstas.
+
+Aplica Clean Architecture y arquitectura hexagonal pragmática sin crear abstracciones innecesarias.
+
+No incluyas validación administrativa, asignación, notificaciones completas ni gestión de fotografías.
+
+No cierres unilateralmente las propuestas técnicas pendientes del OpenAPI.
+
+## 7. Ticket base de datos — TICKET-DB-001
+
+Implementación futura en PostgreSQL/PostGIS.
+
+Incluye únicamente la persistencia mínima y las consultas requeridas por US-001:
+
+- Entidades territoriales necesarias.
+- Habilitación municipal.
+- Usuarios e identidad vinculada a Supabase Auth.
+- Categorías y configuración municipal.
+- Incidencias, ubicación, condición de publicación e historial inicial.
+- Relaciones, restricciones e índices correspondientes.
+- Operaciones espaciales para comprobar pertenencia municipal.
+- Migraciones y datos sintéticos de desarrollo.
+- Pruebas de integridad y geoespaciales.
+
+Especifica que la integración Prisma/PostGIS necesita una prueba técnica antes de elegir definitivamente su mecanismo.
+
+No incluyas la implementación completa del proceso de importación de datos oficiales ni las tablas del resto de funcionalidades no necesarias para US-001.
+
+No presupongas que ya existe una base de datos configurada.
+
+## 8. Dependencias y orden de ejecución
+
+Después de los tres tickets, añade una tabla breve que distinga:
+
+- Trabajo de setup previo.
+- Dependencias funcionales previas.
+- Dependencias entre FE, BE y DB.
+- Qué puede desarrollarse con mocks o contratos antes de integrar.
+- Qué debe estar disponible para dar US-001 por completada de extremo a extremo.
+
+No conviertas esta tabla en un backlog completo.
+
+No introduzcas dependencias circulares.
+
+El objetivo es que los tickets puedan implementarse progresivamente, aunque la integración final requiera que sus dependencias estén satisfechas.
+
+## 9. Verificación
+
+Comprueba:
+
+1. Exactamente tres tickets representativos.
+2. Uno de frontend, uno de backend y uno de base de datos.
+3. Los tres vinculados a US-001.
+4. Dependencias SETUP explícitas y correctamente asociadas.
+5. SETUP-003 no bloquea artificialmente US-001.
+6. Separación entre setup, capacidad funcional y tarea técnica.
+7. Coherencia con Clean Architecture y el monolito modular.
+8. Coherencia con el modelo lógico y POST /incidents.
+9. Criterios de aceptación verificables.
+10. Cuestiones OPEN conservadas sin nuevas decisiones de producto.
+
+## 10. Restricciones
+
+Modifica únicamente la sección 6 de readme.md.
+
+No modifiques docs/PRD.md, arquitectura, modelo de datos, OpenAPI, historias de usuario ni prompts.md.
+
+No crees documentos adicionales ni tickets reales en Jira.
+
+No crees proyectos, carpetas, código, tests, migraciones o esquemas Prisma.
+
+No inicialices OpenSpec.
+
+No organices todavía el backlog completo en épicas.
+
+No hagas commits, push, PR ni merge.
+
+## 11. Resultado
+
+Devuélveme:
+
+1. Resumen de los tres tickets.
+2. Tabla de dependencias y orden de ejecución.
+3. Riesgos o bloqueos reales para la implementación.
+4. Comprobaciones efectuadas.
+5. Diff de la sección 6 de readme.md.
+6. Estado Git.
+
+Detente y espera mi revisión.
+````
+
 **Prompt 2:**
 
-**Prompt 3:**
+````text
+# CityFix — Cierre de los tres tickets y tratamiento de dependencias
+
+Revisa exclusivamente la sección 6 de `readme.md` para cerrar las observaciones detectadas después de redactar TICKET-FE-001, TICKET-BE-001 y TICKET-DB-001.
+
+El objetivo es dejar los tickets listos para la Entrega 1 sin resolver decisiones funcionales abiertas, ampliar el alcance ni implementar código.
+
+## Fuentes
+
+Lee `docs/PRD.md` y las secciones 2, 3, 4, 5 y 6 de `readme.md`.
+
+El PRD aprobado prevalece sobre las propuestas técnicas.
+
+## Ajustes concretos
+
+### 1. Consulta privada de US-001
+
+US-001 incluye la posibilidad de consultar privadamente la incidencia registrada, mientras que FE-001 excluye esa capacidad y el OpenAPI representativo únicamente documenta POST /incidents.
+
+Mantén FE-001 centrado en el formulario y el envío.
+
+Aclara en la tabla de dependencias que completar US-001 requiere también una capacidad posterior de consulta privada, con autorización del autor, su correspondiente contrato de lectura y experiencia de usuario.
+
+No inventes ahora una nueva operación OpenAPI, un ticket detallado ni un identificador definitivo.
+
+No presentes US-001 como completada únicamente con FE-001, BE-001 y DB-001.
+
+### 2. Idempotency-Key
+
+Mantén Idempotency-Key como propuesta técnica opcional, sin aprobar.
+
+Aclara que no existe garantía de idempotencia mientras no haya un mecanismo persistente y probado que contemple:
+
+- Asociación de la clave a la identidad autenticada.
+- Comparación entre solicitudes con la misma clave.
+- Reintentos y solicitudes concurrentes.
+- Persistencia del resultado y atomicidad.
+- Caducidad y reutilización.
+- Tratamiento de la corrección municipal cuando cambia el cuerpo.
+
+No agregues tablas, columnas ni contratos nuevos.
+
+Indica que antes de implementar BE-001 debemos decidir si esta capacidad entra en ese ticket o se planifica por separado. Si se aprueba, afectará también a la persistencia.
+
+No presentes la ausencia de idempotencia como una garantía contra incidencias duplicadas.
+
+### 3. Corrección territorial
+
+Mantén el flujo documentado de confirmación expresa y nueva comprobación por el servidor como propuesta.
+
+Aclara que municipalityCorrectionConfirmed no demuestra por sí solo la aceptación de una corrección concreta y que el mecanismo de garantía debe decidirse antes de integrar el flujo real.
+
+No inventes tokens, endpoints ni reglas definitivas.
+
+### 4. Modelo mínimo de DB-001
+
+Conserva el alcance incremental de DB-001.
+
+Las tablas de roles, asignaciones y auditoría de plataforma pueden añadirse después, mediante migraciones compatibles con el modelo lógico aprobado.
+
+Aclara que las claves foráneas existentes deben quedar satisfechas en los datos sintéticos, especialmente municipality_enablements.changed_by_user_id hacia app_users.
+
+Mantén event_type limitado a INCIDENT_REGISTERED como alternativa incremental propuesta, ampliable con migraciones posteriores.
+
+No modifiques la sección 3.
+
+### 5. Validación geográfica
+
+Aclara que la consulta PostGIS devuelve los municipios candidatos y que el tratamiento de cero o varios resultados no fija por sí solo la política territorial definitiva ni el criterio de tolerancia.
+
+El caso de uso no debe registrar una incidencia como territorialmente determinada si la pertenencia es ambigua.
+
+Los casos pendientes de D03 y las cuestiones OPEN continúan abiertos.
+
+### 6. Dependencias funcionales habilitadoras
+
+Comprueba que siguen identificadas, sin crear tickets nuevos:
+
+- Inicialización técnica del monorepo, Flutter, NestJS y PostGIS.
+- Supabase Auth de desarrollo y alta de app_users.
+- Lectura de catálogos territoriales y categorías.
+- Gestión de habilitación municipal y de categorías.
+- Importación oficial INE/IGN/CNIG como trabajo posterior.
+- Mapbox de desarrollo.
+- Contratos de lectura y consulta privada aún no detallados.
+
+No conviertas automáticamente esas dependencias en parte de los tres tickets.
+
+## Verificación
+
+Comprueba que:
+
+1. Siguen existiendo exactamente tres tickets representativos, todos asociados a US-001.
+2. No se amplía su alcance funcional.
+3. No hay dependencias circulares.
+4. No se modifica el PRD ni se resuelve ninguna cuestión OPEN.
+5. Idempotencia y corrección territorial permanecen como decisiones técnicas pendientes.
+6. DB-001 conserva integridad referencial y carácter incremental.
+7. US-001 no se da por implementada sin la consulta privada y las dependencias necesarias.
+
+## Restricciones
+
+Modifica únicamente la sección 6 de readme.md y solo donde haga falta.
+
+No modifiques arquitectura, modelo de datos, OpenAPI, historias, PRD ni prompts.md.
+
+No generes archivos, código, tests, migraciones ni tickets de Jira.
+
+No inicialices OpenSpec ni instales herramientas.
+
+No hagas commit, push, PR ni merge.
+
+Muestra el diff, las comprobaciones y el estado Git, y detente.
+````
 
 ---
 
 ### 7. Pull Requests
 
-**Prompt 1:**
-
-**Prompt 2:**
-
-**Prompt 3:**
+Las Pull Requests se crearon y gestionaron manualmente. No se dispone de prompts específicos recuperables de esa actividad. Las descripciones de las PR y los comandos de Git no son prompts y no se registran aquí.
