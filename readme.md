@@ -80,26 +80,418 @@ Las cuestiones pendientes de decidir figuran en la sección 16 del PRD.
 ### **2.1. Diagrama de arquitectura:**
 > Usa el formato que consideres más adecuado para representar los componentes principales de la aplicación y las tecnologías utilizadas. Explica si sigue algún patrón predefinido, justifica por qué se ha elegido esta arquitectura, y destaca los beneficios principales que aportan al proyecto y justifican su uso, así como sacrificios o déficits que implica.
 
+**Estado:** propuesta de arquitectura pendiente de revisión. Nada está implementado, inicializado ni verificado: ningún proyecto, servicio, integración ni dato territorial existe todavía.
+
+| Categoría | Contenido | Fuente |
+|---|---|---|
+| Requisito aprobado | Reglas funcionales que la arquitectura debe respetar: territorio y habilitación, autorización por rol y municipio, privacidad, siete estados, IA opcional | [`docs/PRD.md`](docs/PRD.md) (D01–D20) |
+| Preferencia tecnológica | Monorepo, Flutter, Next.js, NestJS, PostgreSQL/PostGIS, Prisma, Supabase Auth y Storage, Mapbox, Socket.IO, Anthropic/OpenRouter | `PROJECT_CONTEXT.md` §6; RES-003 y RES-004 (estado *Previsto*) |
+| Propuesta de arquitectura | Todo lo demás en 2.1 y 2.2: módulos, reparto de responsabilidades, flujos y mitigaciones | Este documento; requiere aprobación |
+| Pendiente | Cuestiones `OPEN-` citadas y decisiones técnicas aplazadas (PRD 16.4) | PRD §16 |
+
+```mermaid
+flowchart TB
+    subgraph CL["Clientes"]
+        MOB["App móvil Flutter<br/>ciudadano y operario"]
+        WEB["Dashboard web Next.js<br/>gestor y administrador"]
+        VIS["Visitante anónimo<br/>consulta pública"]
+    end
+
+    subgraph BE["Backend NestJS - monolito modular"]
+        API["Adaptadores de entrada<br/>API REST OpenAPI + autorización"]
+        RT["Canal de tiempo real<br/>Socket.IO"]
+        CORE["Casos de uso y dominio<br/>módulos funcionales"]
+        OUT["Adaptadores de salida<br/>persistencia, archivos, identidad,<br/>notificaciones, IA"]
+    end
+
+    DB[("PostgreSQL + PostGIS<br/>datos de negocio y geometrías")]
+    AUTH["Supabase Auth<br/>identidad y sesiones"]
+    STO["Supabase Storage<br/>fotografías"]
+    MAP["Mapbox<br/>mapas y geocodificación"]
+    NOTI["Push y correo<br/>proveedor por decidir"]
+    AI["Proveedores de IA opcionales<br/>Anthropic / OpenRouter"]
+    IMP["Importación territorial<br/>proceso controlado, por diseñar"]
+    SRC["Fuentes oficiales<br/>INE e IGN/CNIG"]
+
+    MOB -->|"REST + JWT"| API
+    WEB -->|"REST + JWT"| API
+    VIS -.->|"sin sesión (superficie: OPEN-004)"| API
+    MOB <-.->|"WebSocket autenticado"| RT
+    WEB <-.->|"WebSocket autenticado"| RT
+    MOB -->|"login y sesión"| AUTH
+    WEB -->|"login y sesión"| AUTH
+    MOB & WEB -->|"mapas y búsqueda de dirección"| MAP
+    MOB -.->|"subida con URL firmada"| STO
+
+    API --> CORE
+    RT --> CORE
+    CORE --> OUT
+    OUT -->|"SQL y consultas espaciales"| DB
+    OUT -->|"verifica el JWT"| AUTH
+    OUT -.->|"URLs firmadas"| STO
+    OUT -.->|"envío"| NOTI
+    OUT -.->|"propuestas, con límites"| AI
+
+    SRC -.->|"carga y actualización"| IMP
+    IMP -.-> DB
+```
+
+Línea continua: comunicación habitual. Línea discontinua: opcional, asíncrona, pendiente de decisión o fuera del flujo de solicitudes. Los clientes no acceden nunca a PostgreSQL ni a las fuentes oficiales; Mapbox lo usan solo los clientes.
+
+**Patrón: monolito modular con arquitectura hexagonal pragmática (propuesta; RES-004 lo prefiere).**
+
+- **Por qué un monolito modular.** Una sola persona desarrolla de forma incremental; un único despliegue, una única base de datos y transacciones locales bastan para el volumen previsible (sin objetivos cuantitativos, OPEN-019) y cuestan menos (RNF-COS-001). Los cambios de estado, el historial y las notificaciones de US-002 y US-003 se confirman en una sola transacción, algo que con servicios separados exigiría coordinación distribuida. Los módulos mantienen fronteras claras por si una parte debiera separarse más adelante; ningún requisito lo exige hoy, por lo que no se proponen microservicios, colas externas, CQRS ni *event sourcing*.
+- **Hexagonal sin exceso.** El dominio y los casos de uso no dependen de NestJS, Prisma ni proveedores. Solo se crean puertos donde hay variabilidad o aislamiento real: persistencia (la implementa Prisma más SQL espacial), almacenamiento de archivos, verificación de identidad, canales de notificación y proveedores de IA (hay al menos dos). No se abstrae lo que no varía.
+- **Qué centraliza el backend.** Autorización, pertenencia territorial, habilitación municipal, ciclo de vida y transiciones, historial y auditoría, visibilidad pública/privada/interna, protección de fotografías, notificaciones y toda la IA con sus credenciales y presupuesto. Los clientes presentan y recogen datos; no deciden.
+- **Cómo se evita duplicar reglas entre Flutter y Next.js.** Flutter (Dart) y Next.js (TypeScript) no pueden compartir código de dominio, así que no lo tienen: el contrato OpenAPI del backend es la única referencia y los clientes lo consumen (la generación de clientes es una opción a decidir). Las validaciones de los clientes son de experiencia de usuario (campos obligatorios, mensajes) y nunca sustituyen a las del servidor. Para no copiar la matriz de transiciones y permisos (OPEN-008), se propone que el backend indique en cada respuesta qué acciones permite al usuario sobre esa incidencia, y que la interfaz solo muestre o no los botones.
+- **Aislamiento por ámbito municipal.** Supabase Auth solo prueba *quién* es el usuario. *Qué puede hacer* y *en qué municipios* se lee de la base de datos de CityFix en cada solicitud, y no de datos del token ni de un «municipio actual» enviado por el cliente (un usuario puede tener roles distintos en varios municipios, RN-ROL-001 a RN-ROL-004). El municipio de un recurso se resuelve en el servidor. Los listados se filtran por el conjunto de municipios autorizados en la propia consulta, y un recurso fuera de ámbito se comporta como inexistente. Las proyecciones pública, privada e interna son distintas para evitar filtraciones (RIE-005). El mismo control aplica a imágenes, exportaciones, notificaciones y tiempo real.
+
+**Flujos de las historias representativas (US-001, US-002 y US-003).**
+
+| Historia | Cliente | Responsabilidad del backend | Estado resultante |
+|---|---|---|---|
+| US-001 Registrar | Flutter: mapa y búsqueda de dirección (Mapbox), propuesta de ubicación y confirmación expresa | Verifica identidad; exige la declaración de confirmación; comprueba que el municipio existe y está habilitado; valida el punto contra la geometría oficial (si pertenece a otro municipio devuelve la corrección propuesta, sin cambiar nada); crea el aviso asociado a su autor y abre el historial | Registrada; privada, no publicada |
+| US-002 Validar | Next.js: listado y detalle de los municipios del gestor | Autoriza (usuario, gestor, municipio de la incidencia, validar); aplica la transición con una escritura condicional para que una validación repetida o simultánea no duplique la decisión; registra autor y fecha | Validada; sin publicar ni asignar |
+| US-003 Asignar | Next.js: elección de operario | Autoriza; comprueba que la incidencia esté «Validada» y que el operario tenga ese rol en el mismo municipio; registra responsable y decisión en una transacción | Asignada; intervención no iniciada |
+
+Cada uno de estos flujos queda a la espera de OPEN-008 (transiciones y permisos), OPEN-016 (categorías) y, en el caso de US-001, de la política para puntos ambiguos (RF-TER-012, fuera de esa historia pero no excluida por la arquitectura). La notificación de cada evento (RF-NOT-005, RF-NOT-006) se especifica aparte.
+
+**Ventajas.**
+
+- Coste y complejidad operativos bajos, adecuados a un único desarrollador.
+- Reglas críticas (autorización, territorio, ciclo de vida) en un único lugar, comprobables con pruebas sin cliente ni proveedor.
+- Coherencia transaccional entre estado, historial y eventos.
+- Dependencias externas reemplazables en las zonas donde importan (identidad, archivos, IA).
+- La IA queda aislada del flujo convencional, que funciona íntegramente sin ella (RN-IA-001, RN-IA-003).
+- Camino abierto a evolucionar sin reescribir.
+
+**Sacrificios y limitaciones.**
+
+- Un único despliegue y una única base de datos: un fallo o una sobrecarga afectan a todo, y la escala se alcanza solo en vertical y con réplicas del backend.
+- Las fronteras entre módulos dependen de disciplina y, cuando exista código, de comprobaciones automáticas de dependencias; no las impone el despliegue.
+- Tres aplicaciones y dos lenguajes (Dart y TypeScript) para una persona, y un contrato API que mantener.
+- Dependencia de un proveedor para identidad y archivos (Supabase) y de otro para mapas (Mapbox).
+- Prisma no resuelve por sí solo las operaciones espaciales (véase riesgos).
+
+**Riesgos técnicos relevantes sin resolver (propuestos para revisión).**
+
+| Riesgo | Mitigación propuesta | Pendiente |
+|---|---|---|
+| **Prisma y PostGIS.** Prisma no modela de forma nativa los tipos geométricos ni las funciones espaciales. | Prisma para lo relacional; geometrías declaradas como tipo no soportado y consultas espaciales (pertenencia, proximidad) como SQL directo encapsulado en un único adaptador, con migraciones de SQL revisadas a mano. Se reevalúa si resulta incómodo; el alcance espacial es pequeño. | Verificar en el momento de implementar qué admite la versión de Prisma elegida, y el soporte de PostGIS en el alojamiento de la base de datos. |
+| **Calidad y sistemas de referencia de INE e IGN/CNIG** (HIP-004, RIE-006); enclaves, territorios discontinuos y puntos junto a los límites. | Geometría completa del municipio (multipolígono), no centroides ni cajas envolventes; tres resultados posibles (dentro, claramente otro, indeterminado); conservar fuente y fecha de cada carga. | Diseño de importación y actualización; licencias de los datos; comparación de sistemas de referencia con el GPS y Mapbox; validar con casos reales. |
+| **Mapbox no es la autoridad territorial.** | Mapbox solo ayuda a ubicar. Los límites que se muestran proceden de la geometría oficial servida por el backend (RF-TER-011), no de las del mapa base. | Condiciones de uso y coste de la geocodificación; si se pueden conservar resultados de búsqueda; control del token en cliente. |
+| **Fallos de autorización multimunicipio** (RIE-002) y **fugas de campos internos** (RIE-005). | Autorización en cada caso de uso, consultas filtradas por ámbito, proyecciones separadas y pruebas negativas por municipio y rol. | OPEN-008 y OPEN-005 (avisos sin municipio validado). No se propone *row level security* ahora: el backend es el único acceso a datos y añadirlo sería complejidad; se puede reconsiderar. |
+| **Tiempo real.** Fuga de eventos, ausencia de notificaciones con la app en segundo plano y escalado de Socket.IO con varias instancias. | Autenticar la conexión y reautorizar cada suscripción; enviar avisos mínimos que obliguen a pedir el dato por la API; no usarlo como único canal (RN-NOT-005). Una sola instancia al inicio. | Proveedores de push y correo (RF-NOT-002, RF-NOT-003); si hará falta un adaptador de difusión. |
+| **Envíos de notificaciones y trabajos en segundo plano** (push, correo, IA) sin añadir infraestructura. | Registrar el evento en la misma transacción y enviarlo después, con reintentos sobre una tabla de PostgreSQL. | Si esto basta cuando haya volumen; decidir entonces una cola. |
+| **Fotografías.** Anonimizar y retirar EXIF consume CPU y debe ser trazable. | Original privado; versión publicable generada al aprobarla (RN-FOT-002, RN-FOT-003); URLs firmadas de corta duración emitidas tras autorizar. | Técnica de anonimización (aplazada, PRD 16.4) y plazos de conservación (OPEN-018). |
+| **Presupuesto y privacidad de IA** (RIE-003). | Todo uso de IA pasa por un único punto que comprueba habilitación del municipio, presupuesto, minimización y tiempo de espera. | Mecanismo de contabilización y límites técnicos (aplazado); OPEN-014 y OPEN-015. |
+| **Duplicidad de peticiones desde móvil** con red inestable. | Clave de idempotencia al crear avisos. | Definir al diseñar la API. |
+| **Dependencia de Supabase.** | Identidad y archivos tras puertos propios; el modelo de usuarios y roles es de CityFix. | Plan, límites y alojamiento de la base de datos (apartado 2.4). |
 
 ### **2.2. Descripción de componentes principales:**
 
 > Describe los componentes más importantes, incluyendo la tecnología utilizada
 
+Los componentes y sus límites son una propuesta; ninguno existe todavía.
+
+#### Flutter — app móvil única (ciudadano y operario)
+
+- **Responsabilidad:** experiencia del ciudadano y, como capacidad futura, la del operario (RF-INC-007, RF-DSH-007), con la misma aplicación adaptada al rol que le devuelve el servidor.
+- **Hace:** inicio de sesión con Supabase Auth; selección encadenada de comunidad, provincia y municipio; mapa con GPS, búsqueda de dirección y marcador; **confirmación expresa** de la ubicación; creación y consulta de los avisos propios; consulta pública; notificaciones; para el operario, consulta y registro de actuaciones.
+- **No hace:** decidir permisos, estados ni pertenencia territorial, ni tomar la geolocalización del dispositivo como ubicación confirmada (RN-TER-005). Consume el backend por API REST con el JWT del usuario y no accede a la base de datos.
+- **Pendiente:** superficie de la consulta pública (OPEN-004).
+
+#### Next.js — dashboard web (gestores y administradores)
+
+- **Tecnología:** Next.js, React, TypeScript, Tailwind CSS y shadcn/ui.
+- **Responsabilidad:** dashboard municipal (RF-DSH-001): revisión, validación, clasificación, priorización y asignación de incidencias (US-002, US-003), administración municipal y global según permisos, y visualización de mapas, listados, métricas y exportaciones autorizadas.
+- **Límites:** no contiene reglas de negocio ni consulta la base de datos o Supabase para datos de negocio; usa el contrato del backend y muestra solo las acciones que este declara permitidas. Que la interfaz oculte una opción no la protege: el servidor vuelve a comprobarla (RNF-SEG-002).
+- **Pendiente:** si la consulta pública y la administración se sirven desde esta aplicación u otra superficie (OPEN-004).
+
+#### NestJS — API backend central (monolito modular)
+
+Tecnología: NestJS y TypeScript, API REST (contrato OpenAPI) y Socket.IO. Es el único componente que accede a la base de datos y a las credenciales.
+
+**Módulos funcionales propuestos** (nombres de documentación; la estructura de carpetas y las clases se definen después):
+
+| Módulo | Responsabilidad | Referencias |
+|---|---|---|
+| Identidad y autorización | Relaciona la identidad verificada con el usuario de CityFix; municipios y roles por usuario; política de permisos por usuario, rol, municipio y operación | RF-ROL-*, RN-ROL-*, RF-IDN-* |
+| Territorio y habilitación | Catálogo oficial, geometrías, pertenencia geográfica, habilitación operativa (conceptos separados), ambigüedades y correcciones territoriales | RF-TER-*, RN-TER-* |
+| Incidencias | Registro, ciclo de vida de siete estados, transiciones (en un único punto, pendientes de OPEN-008), rechazo, reapertura e historial | RF-INC-*, RN-INC-* |
+| Categorías | Catálogo global y configuración municipal | RF-CAT-*, RN-CAT-* |
+| Asignaciones | Responsable de la incidencia y trazabilidad de reasignaciones | RF-INC-015, RN-INC-008 a RN-INC-013 |
+| Fotografías y moderación | Originales protegidas, aprobación individual, versiones publicables sin EXIF | RF-FOT-*, RN-FOT-* |
+| Publicación | Decide qué incidencias, textos e imágenes son públicos, separado de la tramitación | RN-PUB-*, RF-PUB-* |
+| Duplicados | Sugerencia por proximidad sin IA; vinculación decidida por el gestor | RF-DUP-*, RN-DUP-* |
+| Notificaciones y tiempo real | Centro de notificaciones, canales externos configurables y avisos por Socket.IO | RF-NOT-*, RN-NOT-*, RF-DSH-006 |
+| Administración | Usuarios, equipos, permisos y habilitación según alcance global o municipal | RF-DSH-004, RF-DSH-005 |
+| IA opcional | Proveedores, modelos y credenciales centralizados, habilitación por municipio, presupuesto compartido y propuestas | RF-IA-*, RN-IA-* |
+| Auditoría | Registro inmutable de actuaciones relevantes, incluidas las de IA | RNF-AUD-001, RF-IA-006, RN-IA-013 a RN-IA-016 |
+
+**Cómo se organizan:**
+
+- **Dominio, casos de uso y adaptadores.** El dominio contiene reglas puras (transiciones, elegibilidad de asignación, reglas de visibilidad); los casos de uso (registrar, validar, asignar…) coordinan autorización, dominio y puertos y fijan la transacción; los adaptadores implementan HTTP, Socket.IO, Prisma y SQL espacial, Supabase, proveedores de IA y canales de notificación (el backend no usa Mapbox). Las dependencias apuntan hacia el dominio; los tipos de Prisma o de los proveedores no entran en él.
+- **Autorización obligatoria en servidor.** Todo caso de uso, consulta, imagen, notificación y suscripción en tiempo real exige identidad (salvo la consulta pública) y una decisión de la política de autorización.
+- **Pertenencia territorial.** El caso de uso de registro valida el punto confirmado con el módulo Territorio; el municipio de una incidencia ya registrada es el que consta en el servidor, nunca el que envía el cliente. Asignar exige que gestor y operario tengan permisos en ese mismo municipio (RN-INC-009).
+- **Auditoría.** Cada cambio de estado, decisión, asignación o moderación queda en el historial con autor, fecha y motivo cuando se exige, escrito en la misma transacción que el cambio. Los registros se añaden y no se editan. El historial distingue lo público de lo interno (RF-PUB-002; criterios en OPEN-009).
+- **Tramitación y publicación separadas.** Validar, asignar o cerrar no publican, y publicar no cambia el estado (RN-INC-002, RN-PUB-004). Son módulos y decisiones distintos, y la publicación requiere revisión del gestor (RN-PUB-003, RN-PUB-006).
+- **IA.** Las salidas de la IA se guardan como propuestas (datos), no pueden invocar casos de uso oficiales y se tratan como entrada no confiable. Una persona autorizada decide mediante el caso de uso convencional, con sus mismos permisos (RN-IA-002, RN-IA-004).
+
+#### PostgreSQL con PostGIS
+
+Base de datos única y fuente de la verdad. Papel de cada área, sin definir todavía tablas ni columnas (modelo de datos, apartado 3):
+
+- **Catálogo territorial y geometrías municipales:** municipios con su identificador oficial y su geometría (multipolígono, para enclaves y territorios discontinuos), con la procedencia de cada carga. Es la base de la validación de pertenencia y de la visualización de límites.
+- **Habilitación operativa:** dato propio de CityFix, independiente del catálogo y de la geometría (RN-TER-002).
+- **Ámbitos y roles municipales:** relaciones usuario–municipio–rol de las que depende toda decisión de autorización, incluido el alcance global.
+- **Incidencias:** estado operativo, ubicación confirmada, autor, categoría y condición de publicación, que es independiente del estado.
+- **Asignaciones:** responsable actual y asignaciones anteriores.
+- **Historial y auditoría:** registro cronológico de solo añadir, con diferenciación público/interno y registros de IA.
+
+Las consultas de proximidad (duplicados) y de pertenencia usan funciones espaciales de PostGIS con índices espaciales. Los datos del PRD sobre conservación (RN-DAT-*) condicionarán el diseño y no están resueltos.
+
+#### Integraciones externas
+
+| Integración | Responsabilidad | Límite |
+|---|---|---|
+| **Supabase Auth** | Registro, inicio y renovación de sesión, y emisión de tokens. | Solo identidad. No guarda los roles ni los municipios de CityFix. El backend verifica cada token. Las comunicaciones de autenticación son independientes (RN-NOT-002). |
+| **Supabase Storage** | Almacén de fotografías originales (privadas) y de versiones publicables. | El acceso lo concede el backend con URL firmadas tras autorizar; no hay lectura pública de originales (RN-FOT-001). |
+| **Mapbox** | Mapas, búsqueda de direcciones y selección de ubicación en los clientes. | Ayuda a la experiencia cartográfica; **no decide la pertenencia municipal**. Esa validación es del backend con la geometría oficial (RF-TER-009). El backend no depende de Mapbox. |
+| **INE e IGN/CNIG** | Fuentes de referencia del catálogo de municipios con su identificador oficial (INE) y de los límites municipales (IGN/CNIG). | No se consultan en tiempo de ejecución: se cargan en PostGIS mediante un proceso controlado, versionado y auditable. No se presupone que estén importadas ni validadas (HIP-004). Deben permitir validar municipios y geometrías, incluidos enclaves y territorios discontinuos. |
+| **Socket.IO** | Actualizaciones en tiempo real para dashboard y app, desde una pasarela del backend. | Complementa a las notificaciones, no las sustituye (RN-NOT-005). Conexión autenticada y filtrada por ámbito; no transporta información interna a quien no puede verla. |
+| **Push y correo** | Canales externos de notificación (RF-NOT-002, RF-NOT-003). | Proveedores aún no decididos. Los eventos esenciales constan siempre en el centro de notificaciones (RN-NOT-001). |
+| **Anthropic API y OpenRouter** (opcionales) | Propuestas de clasificación, prioridad, duplicados, resúmenes y borradores (RF-IA-001). | Solo desde el backend, con credenciales centrales cifradas y no expuestas (RNF-IA-001), un presupuesto global compartido y datos minimizados. Si no están disponibles o el presupuesto se agota, la tramitación convencional sigue (RN-IA-001, RN-IA-003, RN-IA-011). |
+
 ### **2.3. Descripción de alto nivel del proyecto y estructura de ficheros**
 
 > Representa la estructura del proyecto y explica brevemente el propósito de las carpetas principales, así como si obedece a algún patrón o arquitectura específica.
+
+**Estado:** propuesta pendiente de revisión. Solo la estructura de «Hoy» existe en el repositorio; la de «Propuesta» no está creada y no se inicializa ningún proyecto en esta fase.
+
+**Hoy (verificado en el repositorio):** solo documentación y configuración de agentes.
+
+```text
+.
+├── readme.md              documento principal
+├── PROJECT_CONTEXT.md     visión inicial del producto
+├── docs/PRD.md            requisitos de producto
+├── AGENTS.md, CLAUDE.md   instrucciones para agentes de código
+├── .claude/               reglas, agentes y configuración de Claude Code
+├── prompts.md             registro de prompts
+└── .gitignore, .mcp.json
+```
+
+(`DISCOVERY*.md` son borradores sin seguimiento en Git, no fuente de requisitos.)
+
+**Propuesta (cuando se inicialicen los proyectos):**
+
+```text
+.
+├── apps/
+│   ├── api/        NestJS: backend monolítico modular
+│   ├── web/        Next.js: dashboard de gestores y administradores
+│   └── mobile/     Flutter: app única de ciudadano y operario
+├── packages/       solo si hay necesidad real (p. ej. tipos o cliente TypeScript
+│                   generados del contrato OpenAPI para web); no se crea por adelantado
+├── docs/           PRD y documentación técnica enlazada desde readme.md
+├── infra/          configuración de desarrollo local y despliegue, cuando corresponda
+└── (documentos y configuración actuales de la raíz)
+```
+
+Flutter (Dart) queda fuera del espacio de trabajo de paquetes TypeScript; las tres aplicaciones solo comparten el **contrato de la API** (OpenAPI, posterior), nunca código de dominio. El gestor de paquetes y la herramienta de monorepo son decisiones pendientes.
+
+**Cómo encajan los enfoques (propuesta).** Son complementarios y no se solapan: el *monolito modular* decide la organización y las fronteras funcionales del backend (un módulo por capacidad); *Clean Architecture* fija la separación en capas dentro de cada módulo y que las dependencias apunten hacia el dominio; la *arquitectura hexagonal* se aplica solo en los bordes donde hay un servicio externo o una tecnología que aislar (puertos de salida y adaptadores de entrada y salida). No se añaden interfaces ni repositorios genéricos sin una responsabilidad clara.
+
+**NestJS — un módulo funcional (ejemplo conceptual: Incidencias).** No se repite para los doce módulos; cada uno solo incluye las carpetas que necesita.
+
+```text
+apps/api/src/
+├── modules/
+│   └── incidents/
+│       ├── domain/            reglas puras: entidades, estados y transiciones, errores de dominio.
+│       │                      Sin NestJS, Prisma ni proveedores.
+│       ├── application/       casos de uso (registrar, validar, asignar...), autorización y transacción;
+│       │                      puertos de salida que esos casos necesitan
+│       ├── infrastructure/
+│       │   ├── http/          adaptador de entrada: controladores, DTO de validación, guardas
+│       │   ├── realtime/      adaptador de entrada: pasarela Socket.IO (si aplica)
+│       │   └── persistence/   adaptador de salida: repositorios con Prisma y SQL espacial
+│       └── incidents.module.ts   composición e inyección de dependencias; API pública del módulo
+├── shared/                    núcleo mínimo común: errores, configuración, tipos transversales
+├── main.ts
+└── prisma/                    esquema y migraciones (modelo físico: apartado 3, aún sin diseñar)
+```
+
+- **Dependencias:** `infrastructure → application → domain`. El dominio no importa nada externo. Los puertos se declaran en `application`, donde los necesita el caso de uso, y los adaptadores los implementan.
+- **Entre módulos:** un módulo usa a otro solo por su API pública (por ejemplo, Incidencias pide a Territorio la validación de pertenencia), sin importar sus carpetas internas ni sus tablas. Conviene comprobarlo con una regla automática de dependencias cuando exista código.
+- **SQL espacial:** vive en adaptadores de `persistence` de Territorio (pertenencia) y Duplicados (proximidad), no en el dominio ni en los casos de uso.
+- Los módulos más simples (Categorías, Administración) pueden omitir puertos o adaptadores de entrada propios.
+
+**Next.js — App Router por funcionalidades.**
+
+```text
+apps/web/src/
+├── app/               rutas y layouts (App Router); componentes de servidor por defecto
+├── features/<x>/      p. ej. incidents, assignments: components/ (presentación),
+│                      hooks/ (estado e interacción de la UI), api/ (llamadas al backend), types/
+├── components/ui/     componentes shadcn/ui y presentación común
+└── lib/               cliente HTTP, gestión de sesión, utilidades
+```
+
+Organización sencilla, sin Clean Architecture completa. La UI no contiene reglas oficiales: pinta el resultado del backend y las acciones que este declara permitidas. Los tipos del cliente se derivan del contrato de la API cuando exista.
+
+**Flutter — funcionalidades con separación sencilla.**
+
+```text
+apps/mobile/lib/
+├── app/               arranque, navegación por rol, tema
+├── core/              cliente de la API, autenticación (Supabase), configuración
+└── features/<x>/      p. ej. report_incident, my_incidents, operator_tasks:
+                       presentation/ (pantallas), application/ (estado y lógica de pantalla),
+                       data/ (acceso a la API y servicios)
+```
+
+Una única aplicación: la navegación y las pantallas visibles dependen de los roles que declara el backend (ciudadano u operario), que no decide la app. La librería de gestión de estado es una decisión pendiente.
 
 ### **2.4. Infraestructura y despliegue**
 
 > Detalla la infraestructura del proyecto, incluyendo un diagrama en el formato que creas conveniente, y explica el proceso de despliegue que se sigue
 
+**Estado:** propuesta conceptual. No existe infraestructura, despliegue, dominio, cuenta contratada ni *pipeline*. Nada de lo siguiente se ha ejecutado.
+
+```mermaid
+flowchart LR
+    subgraph LOC["Desarrollo local - propuesta"]
+        L1["Flutter, Next.js y NestJS<br/>en la máquina del desarrollador"]
+        L2[("PostgreSQL + PostGIS local<br/>datos sintéticos")]
+        L3["Supabase local opcional<br/>Auth y Storage de prueba"]
+    end
+
+    subgraph PRO["Entorno desplegado - futuro, proveedores por decidir"]
+        P1["Hosting del dashboard<br/>Next.js"]
+        P2["Hosting del backend<br/>proceso Node persistente"]
+        P3[("PostgreSQL + PostGIS<br/>gestionado")]
+        P4["Supabase<br/>Auth y Storage"]
+        P5["Tiendas de aplicaciones<br/>app Flutter"]
+    end
+
+    SEC["Secretos por entorno<br/>fuera del repositorio"]
+    OBS["Registros y supervisión<br/>sin datos sensibles"]
+
+    L1 -.->|"migraciones y despliegue<br/>manuales o automáticos, por decidir"| P2
+    SEC -.-> P2
+    SEC -.-> P1
+    P2 --> OBS
+    P1 --> OBS
+```
+
+La vista complementa a 2.1: muestra dónde se ejecuta cada pieza y no repite las comunicaciones de aplicación.
+
+#### Desarrollo local (previsto)
+
+- **Aplicaciones:** Flutter en emulador o dispositivo, Next.js y NestJS en modo desarrollo, cada una con su configuración propia.
+- **Base de datos:** PostgreSQL con la extensión PostGIS en local (contenedor o instalación; por decidir). Las migraciones se gestionan con Prisma; lo que Prisma no modela (extensión PostGIS, columnas geométricas, índices espaciales) se escribe como SQL revisado a mano dentro de las migraciones. Qué admite la versión elegida de Prisma está por verificar.
+- **Supabase:** se puede usar una instancia local de pruebas o un proyecto de desarrollo separado, nunca el de datos reales.
+- **Configuración:** variables de entorno por aplicación, con archivos de ejemplo que contengan solo marcadores (`<API_KEY>`) y los reales fuera de Git (`.gitignore`). El token de Mapbox de los clientes es público y restringido; los secretos nunca van en los clientes.
+- **Datos:** de desarrollo y pruebas sintéticos o anonimizados; sin fotografías, coordenadas ni personas reales (reglas del repositorio).
+
+#### Datos territoriales (conceptual)
+
+Proceso controlado y repetible, ejecutado fuera de las solicitudes de usuarios, que aún no está diseñado ni ejecutado:
+
+1. **Catálogo de municipios:** obtención de la fuente oficial de referencia (INE) con el identificador oficial de cada municipio.
+2. **Geometrías de límites:** obtención de las de IGN/CNIG, incluidas península, Baleares, Canarias, Ceuta y Melilla.
+3. **Importación a PostgreSQL/PostGIS:** carga a tablas propias, asociando catálogo y geometría **por identificador oficial** y registrando procedencia, versión y fecha de cada carga. Los formatos concretos y la frecuencia de actualización no se fijan aquí.
+4. **Comprobaciones:** geometrías válidas, municipios sin geometría o geometrías sin municipio, enclaves y territorios discontinuos (multipolígonos), sistema de referencia de origen frente al usado para validar y mostrar, y casos de puntos junto a los límites. Los resultados de estas comprobaciones no existen todavía (HIP-004, RIE-006).
+5. **Uso:** **el backend determina la pertenencia municipal con PostGIS** sobre esa geometría; Mapbox solo ayuda a ubicar y no decide. La habilitación operativa es un dato aparte de CityFix (RN-TER-002). Una nueva carga no debe alterar silenciosamente avisos ya registrados (la política queda abierta, relacionada con OPEN-010).
+
+Las condiciones de uso de las fuentes están por verificar.
+
+#### Despliegue futuro (conceptual; sin proveedor elegido)
+
+| Pieza | Criterio de elección | Observaciones |
+|---|---|---|
+| Dashboard Next.js | Plataforma que sirva Next.js con coste bajo | Cualquier alojamiento compatible; no se fija |
+| Backend NestJS | **Proceso persistente** (no funciones sin estado), por Socket.IO; una instancia al inicio | Contenedor en una plataforma gestionada o servidor; escalado horizontal exigiría adaptar Socket.IO (pendiente) |
+| PostgreSQL/PostGIS | PostGIS disponible, copias de seguridad y región en la UE | Puede ser la base de Supabase u otra gestionada; por verificar y decidir |
+| Supabase Auth y Storage | Proyecto Supabase propio por entorno | Origen y plan por decidir; Storage con acceso privado |
+| App Flutter | Publicación en las tiendas de Android e iOS | Requiere cuentas de desarrollador y revisión de las tiendas; no existe ninguna |
+
+- **Entornos:** se propone local y un entorno desplegado, y añadir un entorno intermedio antes de manejar datos reales de ciudadanos. A decidir.
+- **Migraciones y configuración:** las migraciones se aplican de forma controlada antes de arrancar la nueva versión del backend. La configuración se inyecta por entorno.
+- **Secretos:** en el almacén del proveedor elegido o variables de entorno del entorno, nunca en el repositorio ni en clientes. Las credenciales de IA las administra el administrador global y se guardan cifradas (clave de cifrado fuera de la base de datos).
+- **Supervisión y registros:** registros estructurados y comprobación de estado básica, sin tokens, fotografías, coordenadas ni datos personales. Herramientas por decidir.
+- **Integración y entrega continuas:** no se ha definido ni existe ninguna; se decidirá cuando haya código.
+
 ### **2.5. Seguridad**
 
 > Enumera y describe las prácticas de seguridad principales que se han implementado en el proyecto, añadiendo ejemplos si procede
 
+**Estado:** todos los controles de este apartado están **diseñados (propuestos)**; ninguno está implementado y no ha habido auditoría de seguridad. Derivan de RNF-SEG-001, RNF-SEG-002, RNF-PRI-001, RNF-PRI-002, RNF-IA-001 y las reglas del repositorio. No constituyen una validación jurídica de protección de datos (RES-006).
+
+#### Identidad y sesiones
+
+- **Supabase Auth** como tecnología prevista de autenticación. NestJS verifica en cada solicitud la firma, la caducidad y el emisor del token; sin identidad verificada no se crea ningún aviso (US-001, `UnauthenticatedOrExpiredSessionCannotRegister`). Solo la consulta pública es anónima.
+- **Identidad ≠ autorización:** el token prueba quién es el usuario; sus roles y municipios se leen de la base de datos de CityFix, no del token.
+- **Sesiones y secretos:** el almacenamiento seguro de sesión en cada cliente sigue las prácticas de Flutter y Next.js; la clave de servicio de Supabase solo existe en el backend; los secretos van por entorno, nunca en el repositorio ni en los clientes.
+
+#### Autorización municipal
+
+- Cada operación se evalúa por **usuario, rol, municipio y operación** (RN-ROL-003); un usuario puede tener roles distintos en municipios distintos y no adquiere permisos en otro por trabajar en uno (RN-ROL-004).
+- El administrador global y el municipal tienen alcances diferenciados (RF-ROL-002); el municipal nunca ejerce facultades globales (RF-DSH-004).
+- **Siempre en el servidor:** el municipio del recurso se resuelve en el backend, no a partir de lo que envía el cliente. Los listados se filtran por los municipios autorizados dentro de la propia consulta, y un recurso de otro municipio se comporta como inexistente, sin revelar datos (US-002, `ManagerOutsideMunicipalScopeCannotValidate`; US-003, `ManagerWithoutMunicipalPermissionCannotAssign`).
+- Asignar exige que el operario esté autorizado en el mismo municipio (RN-INC-009).
+- Pendiente: la matriz exhaustiva de permisos (OPEN-008), la separación de funciones del administrador municipal (OPEN-006) y los permisos sobre avisos sin municipio validado (OPEN-005).
+
+#### Incidencias y territorio
+
+- **Habilitación:** solo se aceptan avisos en municipios habilitados (RN-TER-003), comprobado en el servidor.
+- **Ubicación:** el servidor exige la declaración de confirmación expresa y valida el punto frente a la geometría oficial en PostGIS; no cambia el municipio en silencio (RN-TER-006). Limitación: el servidor solo puede comprobar que la confirmación consta, no que el usuario la haya entendido.
+- **Transiciones:** una sola pieza del dominio decide qué cambios de estado son válidos y el cambio se aplica con escritura condicional, para evitar saltos de estado o decisiones repetidas por solicitudes simultáneas. La matriz completa sigue pendiente (OPEN-008).
+- **Auditoría:** cada cambio de estado, decisión, asignación y moderación se registra con autor y fecha en la misma transacción y no se edita después (RNF-AUD-001).
+
+#### Privacidad y almacenamiento
+
+- **Tres niveles de información** (pública, privada del autor, interna municipal; RN-PUB-002), con proyecciones distintas en la API para que un listado no filtre campos internos (RIE-005). La identidad del denunciante nunca es pública (RN-PUB-001).
+- **Fotografías:** originales en almacenamiento privado; solo se publica una versión moderada, aprobada individualmente y sin EXIF (RN-FOT-001 a RN-FOT-003). El acceso se concede con **URL firmadas de corta duración**, emitidas por el backend tras autorizar.
+- **Notificaciones y tiempo real:** el contenido se calcula por destinatario según su permiso; no incluyen notas internas ni datos privados de otros ciudadanos (RN-NOT-004). Las exportaciones respetan el rol (RN-DSH-001).
+- Los metadatos de una foto no sustituyen la ubicación confirmada (RN-TER-005). Coordenadas y fotografías son datos sensibles y no se incluyen en registros ni ejemplos reales.
+- Pendiente: precisión de las coordenadas publicadas (OPEN-007) y plazos de conservación (OPEN-018).
+
+#### Integraciones, entradas y errores
+
+- **Credenciales de IA** administradas centralmente por el administrador global (no BYOK): cifradas en reposo, enmascaradas al mostrarlas y excluidas de registros, errores, auditoría y clientes.
+- **IA opcional y acotada:** minimización de datos y sin fotografías, personas ni coordenadas exactas salvo autorización (RN-IA-006, RN-IA-007; OPEN-014); presupuesto global compartido, que al agotarse suspende solo la IA (RN-IA-011); los textos de los usuarios y las salidas de la IA se tratan como no confiables, y una propuesta solo se convierte en acción por un caso de uso convencional con los permisos de una persona (RN-IA-002, RN-IA-004).
+- **Entradas:** validación en la frontera de la API (formato, tamaño, tipos) y de nuevo las invariantes en el dominio; consultas SQL parametrizadas, también en el SQL espacial. Límites de tamaño y tipo de archivo en las subidas.
+- **Errores:** respuestas con mensaje genérico y sin trazas, rutas internas, tokens ni consultas; el detalle queda en registros sin datos sensibles.
+- **API y tiempo real:** CORS restringido a los orígenes propios, limitación de tasa (por definir) y conexiones Socket.IO autenticadas en el *handshake*, con reautorización al suscribirse a cada sala por ámbito y mensajes mínimos que obliguen a pedir el dato por la API.
+- **Mapbox:** token de cliente público y restringido; ningún secreto en los clientes.
+- **Dependencias y copias de seguridad:** revisión de vulnerabilidades de dependencias y reglas de caducidad de copias (RN-DAT-005) cuando existan; no definidas.
+
 ### **2.6. Tests**
 
 > Describe brevemente algunos de los tests realizados
+
+**Estado:** estrategia **propuesta**. No existe código ni pruebas, no se ha ejecutado ninguna y no hay resultados. Las herramientas concretas se decidirán al inicializar cada proyecto. Los datos de prueba son sintéticos (geometrías inventadas, incluidos un enclave y un territorio discontinuo; usuarios y fotografías ficticios).
+
+| Nivel | Qué cubre | Notas |
+|---|---|---|
+| **Unitarias** (backend) | Reglas del dominio sin base de datos ni red: elegibilidad de asignación por municipio, habilitación municipal, política de autorización (usuario, rol, municipio, operación), invariantes de las incidencias | Las transiciones del ciclo de vida se prueban solo cuando estén aprobadas (OPEN-008); hasta entonces, únicamente las que las historias fijan |
+| **Integración** | Persistencia en PostgreSQL real; consultas PostGIS (punto dentro, fuera, en otro municipio, en enclave, en territorio discontinuo, junto al límite); relación usuario–municipio–rol; transacción que une cambio de estado, historial y evento; adaptadores de Supabase, almacenamiento e IA con dobles o entornos de prueba | Base de datos de pruebas con PostGIS, aislada de cualquier dato real |
+| **API y seguridad** | Autenticación obligatoria; denegación entre municipios; validación territorial; validar y asignar; no filtrar campos internos; no revelar la existencia de recursos ajenos; el contrato OpenAPI coincide con el comportamiento | El contrato se generará después; pruebas negativas por rol y municipio |
+| **Funcionales de extremo a extremo** | Los recorridos de US-001, US-002 y US-003 a través de los clientes | Pocas y representativas; pruebas de widgets en Flutter y de componentes en Next.js para la interacción de la interfaz |
+| **Arquitectura** | Que el dominio no importa frameworks ni Prisma y que los módulos solo usan la API pública de otros | Regla automática, cuando exista código |
+
+**Escenarios representativos** (nombres de los criterios de aceptación de la sección 5; los marcados *(propuesto)* siguen pendientes de aprobación de la historia):
+
+| Historia | Positivos | Negativos |
+|---|---|---|
+| **US-001** | `CitizenRegistersBasicIncident`: el aviso queda «Registrada», asociado al autor, privado y no publicado | `UnauthenticatedOrExpiredSessionCannotRegister`; `UnconfirmedLocationIsNotRegistered`; `NonEnabledMunicipalityRejectsRegistration`; `LocationOutsideSelectedMunicipalityRequiresCorrectionConfirmation` (sin confirmar, no se registra; confirmada y habilitado, sí) |
+| **US-002** | `ManagerValidatesRegisteredIncident`: estado «Validada» con autor y fecha en el historial; `ValidationDoesNotPublishOrAssign` | `ManagerOutsideMunicipalScopeCannotValidate` (sin cambio ni datos revelados); `AlreadyValidatedIncidentIsNotValidatedTwice` *(propuesto)*, incluida la validación simultánea |
+| **US-003** | `ManagerAssignsValidatedIncident`: «Asignada», responsable e historial con gestor, operario y fecha | `ManagerWithoutMunicipalPermissionCannotAssign`; `AssignmentToOperatorOutsideAuthorizedScopeIsRejected`; `NoAvailableOperatorsKeepsIncidentPendingAssignment`; `NonValidatedIncidentCannotBeAssigned` *(propuesto)* |
+
+Comprobaciones transversales previstas: ningún campo interno en respuestas a ciudadanos, notificaciones ni tiempo real; usuarios con roles distintos en municipios distintos; y que el sistema convencional funcione con la IA desactivada o sin presupuesto. La validación de datos reales INE/IGN/CNIG es una comprobación controlada y aparte, no una prueba automática.
 
 ---
 
