@@ -1672,11 +1672,174 @@ Las dependencias entre historias son intencionadas: forman una cadena secuencial
 
 > Documenta 3 de los tickets de trabajo principales del desarrollo, uno de backend, uno de frontend, y uno de bases de datos. Da todo el detalle requerido para desarrollar la tarea de inicio a fin teniendo en cuenta las buenas prácticas al respecto. 
 
-**Ticket 1**
+**Estado:** propuesta pendiente de revisión. Los tickets describen trabajo **futuro** y ninguno está implementado ni verificado: no existen las aplicaciones, la base de datos ni el contrato aprobado. `TICKET-FE-001`, `TICKET-BE-001` y `TICKET-DB-001` son identificadores propuestos de este documento, no incidencias creadas en ninguna herramienta. Los `SETUP-00x` son referencias **provisionales** de backlog que se confirmarán al organizar las épicas. Los tres tickets son representativos de US-001 (sección 5) y no agotan el producto; **por sí solos no completan US-001**, que requiere además la consulta privada del aviso y las dependencias indicadas más abajo. Fuentes: [PRD](docs/PRD.md) (prevalece), arquitectura (sección 2), modelo lógico (sección 3) y contrato OpenAPI propuesto (sección 4); las tres últimas son propuestas, no decisiones cerradas. Las cuestiones `OPEN-` siguen abiertas y ningún ticket las resuelve.
 
-**Ticket 2**
+#### Dependencias de preparación técnica (provisionales)
 
-**Ticket 3**
+| Referencia | Trabajo previo | Bloquea |
+|---|---|---|
+| SETUP-001 | Estructura del monorepo y configuración compartida mínima | FE-001, BE-001 y, cuando corresponda, DB-001 |
+| SETUP-002 | NestJS con TypeScript, monolito modular, Clean Architecture pragmática y puertos/adaptadores | BE-001 |
+| SETUP-003 | Next.js con TypeScript, Tailwind CSS y shadcn/ui | **Ningún ticket de US-001.** Es necesario para el dashboard de US-002 y US-003 |
+| SETUP-004 | Flutter y su estructura básica por funcionalidades | FE-001 |
+| SETUP-005 | PostgreSQL/PostGIS, Prisma y entorno local de persistencia | DB-001 |
+
+Observación: si el esquema Prisma vive en `apps/api` (apartado 2.3), su ubicación física depende de SETUP-002; se resolverá al ordenar SETUP-005 y no se añade como dependencia directa de DB-001.
+
+#### Dependencias funcionales de US-001
+
+Una capacidad necesaria **no** forma parte automáticamente del ticket que la usa. «Trabajo previo» indica trabajo propio que deberá planificarse aparte; ninguno está creado.
+
+| Capacidad | Qué incluye el ticket | Trabajo previo o habilitador por planificar |
+|---|---|---|
+| Autenticación con Supabase Auth | BE-001 verifica el JWT; FE-001 usa una sesión ya disponible | Proyecto Supabase de desarrollo (nunca datos reales) y registro/inicio de sesión en Flutter (fuera de US-001) |
+| Identidad interna del usuario | DB-001: tabla `app_users`; BE-001: resolver el usuario activo por `auth_user_id` | Alta de `app_users` en el primer acceso y política si no existe la fila (módulo Identidad) |
+| Catálogo oficial de municipios | DB-001: tablas y datos **sintéticos** | Importación oficial INE como proceso controlado, aún por diseñar (HIP-004) |
+| Geometrías municipales | DB-001: tabla y consulta espacial probadas con geometrías **sintéticas** | Importación IGN/CNIG, sistemas de referencia, calidad y licencias (HIP-004, RIE-006) |
+| Habilitación operativa | DB-001: tabla; BE-001: comprobación | Gestión por el administrador global (RF-TER-004) |
+| Categorías y habilitación municipal | DB-001: tablas; BE-001: comprobación | Contenido del catálogo (OPEN-016) y administración municipal (RF-CAT-002) |
+| Contrato `POST /incidents` | BE-001 y FE-001 lo implementan y consumen | Aprobar el contrato (hoy propuesta) y decidir la garantía del flujo de confirmación de corrección |
+| Lectura de catálogos para el formulario | FE-001 los consume | La sección 4 solo recoge tres operaciones representativas: faltan por especificar la lectura de comunidades, provincias y municipios (con su habilitación) y de las categorías por municipio |
+| Consulta privada del aviso registrado (parte de US-001) | **No está en ninguno de los tres tickets.** FE-001 se limita al formulario y al envío | Capacidad posterior, aún sin ticket ni identificador definitivo: autorización del autor sobre sus propios avisos, su contrato de lectura (la sección 4 solo documenta `POST /incidents`) y su experiencia de usuario. US-001 no está completa sin ella |
+| Mapas y búsqueda de dirección (Mapbox) | FE-001 los usa | Cuenta y token público restringido de desarrollo, sin secretos en el cliente |
+
+Probar con datos territoriales sintéticos no equivale a tener preparada la importación oficial INE/IGN/CNIG para producción. Estas dependencias (junto con la inicialización técnica de SETUP-001, SETUP-002, SETUP-004 y SETUP-005) quedan **identificadas, no incorporadas** a los tres tickets, y este documento no crea tickets nuevos para ellas.
+
+#### Decisiones técnicas pendientes antes de implementar
+
+Ninguna se resuelve aquí; todas permanecen como propuesta.
+
+- **`Idempotency-Key`:** capacidad técnica opcional, sin aprobar. Antes de implementar BE-001 hay que decidir si entra en ese ticket o se planifica por separado; si se aprueba, afectará también a la persistencia. Mientras no exista un mecanismo persistente y probado, **no hay garantía de idempotencia** y no debe presentarse la ausencia de ella como protección contra incidencias duplicadas por reintentos.
+- **Garantía de la corrección municipal:** `municipalityCorrectionConfirmed` no demuestra por sí solo que el ciudadano aceptara una corrección concreta. El mecanismo que lo garantice debe decidirse antes de integrar el flujo real; este documento no define tokens, endpoints ni reglas definitivas.
+- **Mecanismo Prisma/PostGIS:** se decidirá tras la prueba de concepto de DB-001.
+
+---
+
+**Ticket 1 — TICKET-FE-001 — Formulario y flujo de registro de incidencia en Flutter**
+
+- **Tipo:** frontend (Flutter). **Historia:** US-001.
+- **Objetivo y resultado verificable:** un ciudadano con sesión puede completar el formulario, confirmar expresamente la ubicación, enviar `POST /incidents` y ver el resultado que devuelve el backend. Verificable contra un servidor simulado a partir de los ejemplos del contrato; de extremo a extremo solo cuando BE-001 y DB-001 estén integrados.
+- **Incluido:** formulario de categoría y descripción; selección encadenada de comunidad, provincia y municipio; ubicación por GPS, búsqueda de dirección o marcador; control de confirmación expresa; consumo del contrato; sesión autenticada ya disponible; presentación de errores del backend; confirmación de la corrección municipal; pantalla de registro correcto con referencia a la incidencia creada.
+- **Fuera de alcance:** registro e inicio de sesión; fotografías; duplicados; reapertura; consulta pública; consulta privada y listado de avisos (capacidad posterior que US-001 sí incluye, véase la tabla de dependencias funcionales); reglas oficiales de autorización o de validación territorial en Flutter (la app muestra lo que responde el backend).
+- **Prerrequisitos de setup:** SETUP-001, SETUP-004.
+- **Dependencias funcionales:** contrato `POST /incidents` aprobado; sesión autenticada; lectura de catálogos y categorías (sin especificar); Mapbox.
+- **Tareas técnicas ordenadas:**
+  1. Crear la funcionalidad `report_incident` con la separación `presentation/application/data` del apartado 2.3.
+  2. Cliente de `POST /incidents` con los tipos del contrato (generado o manual: decisión pendiente, 2.1). El cliente solo envía los campos del contrato; nunca autor, estado, `territorialStatus` ni publicación.
+  3. Selección territorial encadenada (RF-TER-005). El código postal, si se ofrece, solo ayuda a localizar y no se envía (RN-TER-004).
+  4. Categoría y descripción con validación de experiencia de usuario (obligatorios; límite propuesto de 2000 caracteres). La del servidor prevalece.
+  5. Mapa con GPS, dirección y marcador. Cualquiera de ellos solo **propone** un punto; `locationConfirmed` solo es `true` tras una acción de confirmación expresa del usuario (RF-TER-008, RN-TER-005).
+  6. Envío y gestión de estados de carga y reintento. Si se aprueba `Idempotency-Key`, un mismo envío lógico reutiliza la misma clave en sus reintentos.
+  7. Mapear respuestas por `code` (201, 400, 401, 403, 409, 422) a mensajes comprensibles; un código desconocido muestra un mensaje genérico. No mostrar ni registrar datos sensibles.
+  8. Flujo de corrección: ante 409 `MUNICIPALITY_CORRECTION_REQUIRED` mostrar el municipio propuesto; solo si el ciudadano acepta, repetir el envío con `municipalityId` igual al propuesto y `municipalityCorrectionConfirmed: true`; si rechaza, no se envía nada. El booleano es parte de la propuesta del contrato; el mecanismo que garantice la aceptación de una corrección concreta se decidirá antes de integrar el flujo real.
+  9. Pantalla de éxito con el identificador devuelto y el estado que informa el backend, indicando que el aviso es privado.
+  10. No registrar en logs ni analítica coordenadas, descripción ni tokens; datos de ejemplo sintéticos.
+- **Criterios de aceptación** (los tres primeros derivan de US-001; el resto son propuestos para este ticket):
+  1. **`CitizenSubmitsConfirmedLocationAndSeesRegistration`** — *Given* una sesión válida, un formulario completo y una ubicación confirmada, *When* el ciudadano envía y el backend responde 201, *Then* se muestra el registro correcto con la referencia de la incidencia y su carácter privado.
+  2. **`DeviceLocationIsOnlyAProposalUntilConfirmed`** — *Given* un punto obtenido por GPS, dirección o marcador sin confirmar, *When* el ciudadano intenta enviar, *Then* no se envía nada y se le pide confirmar. *(RF-TER-008, RN-TER-005)*
+  3. **`UnauthenticatedResponseOffersSignIn`** — *Given* una respuesta 401, *When* la app la recibe, *Then* se ofrece iniciar sesión y no se muestra la incidencia como registrada.
+  4. **`MunicipalityCorrectionIsSentOnlyAfterExplicitAcceptance`** — *Given* un 409 con municipio propuesto, *When* el ciudadano acepta, *Then* se repite el envío con el municipio propuesto y la confirmación; *When* rechaza, *Then* no se envía nada.
+  5. **`BackendErrorsArePresentedWithoutSensitiveData`** — *Given* respuestas 400, 403, 422 y desconocidas, *When* se presentan, *Then* el mensaje es comprensible y no incluye coordenadas, tokens ni datos internos.
+  6. **`RequestContainsOnlyContractFields`** — *Given* cualquier envío, *When* se construye la solicitud, *Then* no incluye autor, estado ni condición territorial.
+- **Pruebas previstas:** unitarias del estado del formulario y del mapeo de errores; de widgets para la confirmación y el flujo de corrección; del cliente contra un servidor simulado con los ejemplos del contrato. De extremo a extremo (US-001) solo cuando exista el resto.
+- **Referencias:** PRD RF-INC-002, RF-IDN-002, RF-TER-005 a RF-TER-010, RF-CAT-003, RN-TER-005, RN-TER-006; arquitectura 2.2 (Flutter) y 2.3; sección 4 (`registerIncident`); sección 5 (US-001).
+- **Riesgos y cuestiones abiertas:** OPEN-016 (categorías); SUP-001 (mensaje ante municipio no habilitado); la garantía del flujo de corrección está sin concretar; contratos de lectura de catálogos sin especificar; condiciones de uso y coste de Mapbox sin verificar (2.1).
+- **Definición de terminado:**
+  - *Verificable con este ticket:* criterios 1 a 6 con pruebas ejecutadas contra el servidor simulado, sin datos reales y sin registrar datos sensibles; revisión del diff.
+  - *Pendiente de dependencias:* el recorrido real de US-001 requiere BE-001, DB-001, la sesión, los catálogos y Mapbox; hasta entonces no puede darse por completada la historia.
+
+---
+
+**Ticket 2 — TICKET-BE-001 — Endpoint y caso de uso de registro en NestJS**
+
+- **Tipo:** backend (NestJS). **Historia:** US-001.
+- **Objetivo y resultado verificable:** `POST /incidents` registra una incidencia `REGISTERED` / `DETERMINED`, privada y no publicada, asociada al usuario autenticado, con su evento inicial, o la rechaza según el contrato. Verificable con pruebas unitarias y de contrato usando dobles de los puertos; con base de datos real cuando DB-001 esté disponible.
+- **Incluido:** controlador; validación del contrato de entrada; verificación de identidad; caso de uso de registro; comprobación de municipio habilitado, de categoría habilitada y de confirmación expresa; validación espacial mediante una interfaz del módulo Territorio; asociación al usuario autenticado; creación del estado inicial, del registro de publicación (no publicada) y del evento `INCIDENT_REGISTERED` en una transacción; respuesta privada; errores del contrato; adaptadores de persistencia sobre lo entregado por DB-001; pruebas.
+- **Fuera de alcance:** validación administrativa, asignación, notificaciones completas, fotografías, duplicados, publicación, tratamiento del punto ambiguo (RF-TER-012), importación de datos territoriales, alta de `app_users`.
+- **Prerrequisitos de setup:** SETUP-001, SETUP-002.
+- **Dependencias funcionales:** contrato aprobado; Supabase de desarrollo para verificar tokens; identidad interna; catálogo, geometrías, habilitación y categorías (sintéticas en pruebas); DB-001 para la integración.
+- **Tareas técnicas ordenadas:**
+  1. Estructura del módulo `incidents` (`domain`, `application`, `infrastructure`) y declaración **solo** de los puertos necesarios: usuario interno, territorio, habilitación, categorías y persistencia de la incidencia.
+  2. DTO y validación del contrato (tipos, rangos de coordenadas, descripción no vacía). El rechazo de campos no declarados y el límite de 2000 caracteres son propuestas del contrato.
+  3. Autenticación: adaptador que verifica firma, caducidad y emisor del JWT y resuelve el usuario interno activo por `auth_user_id`. El token prueba quién es; no aporta roles ni municipio. Si no hay usuario interno activo, 403 (propuesta, pendiente del módulo Identidad).
+  4. Dominio: creación de la incidencia con estado `REGISTERED`, `territorial_status = DETERMINED`, ubicación confirmada y evento inicial; el dominio no importa NestJS, Prisma ni PostGIS.
+  5. Caso de uso `RegisterIncident`. Orden de comprobaciones **propuesto** (el contrato no fija la precedencia entre errores): confirmación expresa; municipio del punto; habilitación; corrección pendiente de confirmar; categoría habilitada en ese municipio; escritura.
+  6. Interfaz de Territorio que, dado un punto, devuelve los municipios candidatos cuyo límite vigente lo cubre (ninguno, uno o varios). Si el resultado es cero o varios, el caso de uso **no registra la incidencia como territorialmente determinada**: la rechaza como «no determinado» (propuesta del contrato). Eso no fija la política territorial definitiva ni el criterio de tolerancia, y los casos pendientes de D03 y las cuestiones `OPEN-` siguen abiertos. El municipio enviado por el cliente es solo una solicitud.
+  7. Transacción única: `incidents`, `incident_publications` (`is_published = false`) e `incident_events`; las lecturas de habilitación y categoría se hacen dentro de ella (nivel de bloqueo según 3.2).
+  8. Adaptadores de persistencia sobre el esquema y las consultas de DB-001, con el mecanismo que decida su prueba de concepto.
+  9. Proyección de la respuesta privada (sin identidad del autor ni datos internos) y mapeo de errores de dominio a `ErrorResponse` con `requestId`, sin trazas ni datos sensibles.
+  10. `Idempotency-Key` **no forma parte de este ticket mientras no se decida** (véase «Decisiones técnicas pendientes»). Una garantía real exigiría un mecanismo persistente y probado que contemple: asociación de la clave a la identidad autenticada; comparación entre solicitudes con la misma clave; reintentos y solicitudes concurrentes; persistencia del resultado y atomicidad; caducidad y reutilización; y el tratamiento de la corrección municipal cuando cambia el cuerpo. El modelo lógico no contiene almacenamiento para ello y no se añade aquí.
+  11. Registros sin coordenadas, descripción ni tokens. Pruebas (ver abajo).
+- **Criterios de aceptación** (los cinco primeros son los de US-001; el resto, propuestos):
+  1. **`CitizenRegistersBasicIncident`** — *Given* un ciudadano autenticado, un municipio habilitado, una categoría, una descripción y una ubicación confirmada que cae claramente en ese municipio, *When* envía la solicitud, *Then* responde 201 con la incidencia `REGISTERED`, `DETERMINED`, no publicada, asociada a su cuenta y con su evento inicial.
+  2. **`UnauthenticatedOrExpiredSessionCannotRegister`** — *Given* un token ausente, caducado o no válido, *When* se envía la solicitud, *Then* responde 401 y no se crea nada.
+  3. **`UnconfirmedLocationIsNotRegistered`** — *Given* `locationConfirmed` distinto de `true`, *When* se envía, *Then* se rechaza sin crear nada.
+  4. **`NonEnabledMunicipalityRejectsRegistration`** — *Given* un municipio no habilitado (el solicitado o al que pertenece el punto), *When* se envía, *Then* se rechaza sin crear nada y sin cambiar el municipio en silencio.
+  5. **`LocationOutsideSelectedMunicipalityRequiresCorrectionConfirmation`** — *Given* un punto que pertenece claramente a otro municipio habilitado, *When* se envía sin confirmar la corrección, *Then* responde con la corrección propuesta y no registra nada; *When* se repite confirmada (con el mecanismo de garantía aún por decidir) y el servidor vuelve a comprobar punto, municipio y habilitación, *Then* se registra.
+  6. **`AuthorIsTakenFromVerifiedIdentity`** — *Given* un cuerpo con un autor, estado o publicación, *When* se envía, *Then* se rechaza (propuesta) o se ignora, y el autor es siempre el de la identidad verificada.
+  7. **`CorrectionConfirmationFlagIsNeverTrusted`** — *Given* `municipalityCorrectionConfirmed: true` con un punto que no corresponde al municipio indicado, *When* se envía, *Then* el servidor no registra por la sola presencia del booleano.
+  8. **`UnavailableCategoryIsRejected`** — *Given* una categoría inexistente o no habilitada en el municipio, *When* se envía, *Then* se rechaza sin crear nada (propuesta; depende de OPEN-016).
+  9. **`RegistrationWritesIncidentPublicationAndEventAtomically`** — *Given* un fallo al escribir el evento, *When* se registra, *Then* no queda ninguna fila parcial.
+  10. **`ResponseIsPrivateAndNeverPublished`** — *Given* un registro correcto, *When* se devuelve la respuesta, *Then* `isPublished` es `false` y no incluye la identidad del autor.
+- **Pruebas previstas:** unitarias del dominio y del caso de uso con dobles de los puertos (sin base de datos ni red); de contrato (respuestas y errores frente al OpenAPI); de integración con PostgreSQL/PostGIS de pruebas cuando exista DB-001; negativas de autenticación; y de arquitectura (dominio sin frameworks).
+- **Referencias:** PRD RF-INC-002, RF-IDN-002, RF-TER-008 a RF-TER-010, RN-TER-003, RN-TER-005, RN-TER-006, RN-PUB-002, RNF-SEG-002, RNF-AUD-001; arquitectura 2.1 (flujos) y 2.3; modelo 3.2 (`incidents`, `incident_publications`, `incident_events`); sección 4 (`registerIncident`).
+- **Riesgos y cuestiones abiertas:** OPEN-016; SUP-001; criterio de tolerancia para «punto indeterminado» sin fijar (3.2); el contrato y la garantía del flujo de corrección sin aprobar; `Idempotency-Key` sin decidir ni almacenamiento en el modelo; visibilidad del evento inicial (OPEN-009); OPEN-001 y OPEN-005 solo afectan al caso ambiguo, fuera del ticket.
+- **Definición de terminado:**
+  - *Verificable con este ticket:* criterios 1 a 10 con pruebas ejecutadas con dobles; sin secretos ni datos reales en el repositorio.
+  - *Pendiente de dependencias:* integración real con DB-001, Supabase de desarrollo y el módulo Identidad; aprobación del contrato, de la garantía de corrección y de la decisión sobre `Idempotency-Key`; y la consulta privada del aviso. US-001 no puede darse por completada sin ellas.
+
+---
+
+**Ticket 3 — TICKET-DB-001 — Persistencia y validación territorial con PostgreSQL/PostGIS**
+
+- **Tipo:** base de datos (PostgreSQL/PostGIS). **Historia:** US-001.
+- **Objetivo y resultado verificable:** una base de datos local, creada desde cero con migraciones revisadas, que almacena lo mínimo de US-001 y responde con PostGIS a qué municipio pertenece un punto, comprobado con datos sintéticos.
+- **Incluido:** solo lo que necesita US-001 del modelo 3.2: `territorial_loads`, `autonomous_communities`, `provinces`, `municipalities`, `municipality_boundaries`, `municipality_enablements`, `app_users`, `categories`, `municipal_categories`, `local_subcategories` (estructura mínima, por la clave foránea de `incidents`), `incidents`, `incident_publications` e `incident_events`; sus relaciones, restricciones e índices; la consulta de pertenencia municipal; migraciones; datos sintéticos de desarrollo; pruebas de integridad y geoespaciales.
+- **Fuera de alcance:** importación oficial INE/IGN/CNIG; roles y `user_role_assignments`, `incident_assignments`, `audit_events` y la columna `incident_events.assignment_id` (se añadirán después mediante migraciones compatibles con el modelo lógico aprobado, que no se modifica; el `CHECK` de `event_type` se limita a `INCIDENT_REGISTERED` como alternativa incremental propuesta, ampliable con migraciones posteriores; la alternativa es crearlo completo desde el inicio); tablas de otras funcionalidades; almacenamiento de claves de idempotencia; ejecutar nada contra datos reales.
+- **Prerrequisitos de setup:** SETUP-005 y, cuando corresponda, SETUP-001. No se presupone ninguna base de datos configurada.
+- **Dependencias funcionales:** modelo lógico 3.2; ninguna con BE-001 ni FE-001 para construirse (BE-001 depende de este ticket en la integración).
+- **Tareas técnicas ordenadas:**
+  1. **Prueba de concepto de Prisma/PostGIS, antes de elegir el mecanismo definitivo:** evaluar con prioridad el soporte geoespacial de Prisma ORM 8 (`@prisma/orm-extension-postgis`) frente a `Unsupported` con SQL parametrizado en un adaptador. Verificar versiones, columnas `geometry(MultiPolygon, 4326)` y `geometry(Point, 4326)`, migraciones, índices GiST y únicos parciales, `CHECK`, deriva entre esquema y base de datos, `ST_Covers`, inserción de puntos y compatibilidad con el alojamiento. Documentar el resultado y obtener decisión humana.
+  2. Migración base: extensión `postgis` y enumerados `incident_status` (siete estados) y `visibility_level`.
+  3. Tablas territoriales y de habilitación, con las restricciones y los índices de 3.2 (`ine_code` único, un único `is_current` por municipio, GiST sobre `geom`).
+  4. `app_users` (con `auth_user_id` único y sin clave foránea al esquema del proveedor) y categorías con su habilitación por municipio.
+  5. `incidents` con sus `CHECK` de coherencia territorial y de descripción, `incident_publications` con su `CHECK` de decisión, `incident_events` con visibilidad por defecto `INTERNAL`, e índices; claves foráneas `RESTRICT`.
+  6. Consulta de pertenencia: municipios cuyo límite vigente cubre el punto con `ST_Covers` (los puntos en el límite cuentan como dentro). El criterio de tolerancia para «indeterminado» (3.2) **no se fija aquí**: la consulta devuelve los municipios candidatos y la interpretación de cero o varios resultados es del caso de uso; no fija la política territorial definitiva (D03 y las `OPEN-` siguen abiertas).
+  7. Permisos del rol de base de datos de la aplicación para que `incident_events` sea de solo añadir (el *trigger* es opcional, 3.2).
+  8. Datos sintéticos de desarrollo: geometrías inventadas (municipio sencillo, enclave, territorio discontinuo, punto junto al límite), municipios habilitado y no habilitado, categorías habilitadas y no, y un usuario ficticio que, además, satisfaga las claves foráneas existentes (en especial `municipality_enablements.changed_by_user_id` hacia `app_users`, p. ej. un administrador ficticio). Sin datos reales, claramente marcados como de prueba y nunca cargados fuera de desarrollo y pruebas.
+  9. Pruebas de integridad y geoespaciales sobre PostgreSQL real.
+- **Criterios de aceptación:**
+  1. **`MigrationsApplyOnEmptyDatabaseWithPostgis`** — *Given* una base vacía con PostGIS disponible, *When* se aplican las migraciones, *Then* terminan sin error y el esquema contiene las tablas de este ticket.
+  2. **`PointInsideMunicipalityIsCovered`** — *Given* un punto dentro de un municipio sintético, *When* se consulta la pertenencia, *Then* devuelve ese municipio.
+  3. **`EnclaveAndDiscontinuousTerritoryAreResolved`** — *Given* puntos en un enclave y en una parte separada de un multipolígono, *When* se consulta, *Then* devuelve el municipio correcto en cada caso.
+  4. **`PointOnBoundaryIsCovered`** y **`PointOutsideAllBoundariesMatchesNone`** — *Given* un punto en el límite o fuera de todos, *When* se consulta, *Then* lo cubre o no devuelve ninguno, respectivamente.
+  5. **`OnlyOneCurrentBoundaryPerMunicipality`** — *Given* un municipio con un límite vigente, *When* se intenta marcar otro como vigente, *Then* la base de datos lo rechaza.
+  6. **`MunicipalityWithoutEnablementRowIsNotEnabled`** — *Given* un municipio sin fila de habilitación, *When* se consulta su habilitación, *Then* se considera no habilitado.
+  7. **`IncidentRequiresCoherentTerritorialColumns`** — *Given* una incidencia `DETERMINED` sin municipio o con límite sin municipio, *When* se inserta, *Then* se rechaza por restricción.
+  8. **`PublicationCannotBeSetWithoutDecision`** — *Given* una fila de publicación con `is_published = true` sin decisor, *When* se inserta, *Then* se rechaza.
+  9. **`IncidentEventsAreAppendOnly`** — *Given* el rol de la aplicación, *When* intenta actualizar o borrar un evento, *Then* se le deniega.
+  10. **`SyntheticSeedContainsNoRealData`** — *Given* los datos de desarrollo, *When* se revisan, *Then* son inventados y reconocibles como tales.
+  11. **`SyntheticSeedSatisfiesAllForeignKeys`** — *Given* los datos sintéticos, *When* se cargan sobre el esquema de este ticket, *Then* todas las claves foráneas quedan satisfechas, incluida la de `changed_by_user_id`, sin desactivar restricciones.
+- **Pruebas previstas:** de integridad (claves, unicidad, `CHECK`, índices parciales) y geoespaciales sobre PostgreSQL/PostGIS real aislado de cualquier dato real; revisión manual de las migraciones SQL; la prueba de concepto de la tarea 1 como entregable verificable.
+- **Referencias:** PRD RF-TER-001, RF-TER-009, RN-TER-001 a RN-TER-003, RN-PUB-004, RNF-PRI-002; arquitectura 2.1 (riesgos de Prisma y PostGIS) y 2.4; modelo 3.1 y 3.2; sección 4 (campos de `registerIncident`).
+- **Riesgos y cuestiones abiertas:** Prisma/PostGIS sin verificar; calidad y sistemas de referencia de INE e IGN/CNIG (HIP-004, RIE-006); soporte de PostGIS en el alojamiento; criterio de tolerancia sin fijar; OPEN-010 (ciclo de vida de la habilitación), OPEN-018 (conservación) y OPEN-016 (categorías) condicionan el modelo; el almacenamiento de idempotencia no está modelado.
+- **Definición de terminado:**
+  - *Verificable con este ticket:* criterios 1 a 11 ejecutados en un PostgreSQL/PostGIS local con datos sintéticos; prueba de concepto documentada y decisión de mecanismo aprobada; migraciones revisadas.
+  - *Pendiente de dependencias:* la validez territorial con datos reales requiere la importación oficial y su validación (HIP-004), que no forman parte del ticket.
+
+---
+
+#### Dependencias y orden de ejecución
+
+| Aspecto | Detalle |
+|---|---|
+| Setup previo | FE-001: SETUP-001, SETUP-004. BE-001: SETUP-001, SETUP-002. DB-001: SETUP-005 (y SETUP-001 si corresponde). SETUP-003 no interviene en US-001 |
+| Dependencias funcionales previas | Supabase de desarrollo e identidad interna; contrato `POST /incidents` aprobado con la garantía de corrección; lectura de catálogos y categorías; Mapbox; importación oficial solo para producción |
+| Entre tickets | DB-001 no depende de BE-001 ni de FE-001. BE-001 integra sobre DB-001. FE-001 integra sobre BE-001. Sin ciclos |
+| Con mocks o contratos antes de integrar | DB-001 de forma independiente con datos sintéticos. BE-001: dominio y caso de uso con dobles de los puertos, y pruebas de contrato. FE-001: servidor simulado con los ejemplos del contrato |
+| Para dar US-001 por completada de extremo a extremo | **FE-001, BE-001 y DB-001 no bastan.** Además de lo siguiente, hace falta la consulta privada del aviso (capacidad posterior sin ticket). Setup 001, 002, 004 y 005 hechos; DB-001, BE-001 y FE-001 integrados; token y usuario de pruebas en Supabase de desarrollo; datos sintéticos cargados; contrato, garantía de corrección y decisión sobre `Idempotency-Key` aprobados; lectura de catálogos disponible |
+
+Orden sugerido: SETUP → (DB-001 ∥ BE-001 con dobles ∥ FE-001 con simulación) → integración DB → BE → FE → prueba de extremo a extremo.
 
 ---
 
